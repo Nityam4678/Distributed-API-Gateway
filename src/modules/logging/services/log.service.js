@@ -1,0 +1,65 @@
+const Log = require('../models/log.model');
+
+function buildLogQuery(filters = {}) {
+  const query = {};
+
+  if (filters.level) query.level = filters.level;
+  if (filters.type) query.type = filters.type;
+  if (filters.method) query.method = String(filters.method).toUpperCase();
+  if (filters.status) query.status = Number(filters.status);
+  if (filters.user) query.user = filters.user;
+  if (filters.ip) query.ip = filters.ip;
+  if (filters.requestId) query.requestId = filters.requestId;
+  if (filters.route) query.route = filters.route;
+  if (filters.service) query.service = filters.service;
+  if (filters.url) query.url = new RegExp(filters.url, 'i');
+
+  if (filters.startDate || filters.endDate) {
+    query.timestamp = {};
+
+    if (filters.startDate) {
+      query.timestamp.$gte = new Date(filters.startDate);
+    }
+
+    if (filters.endDate) {
+      query.timestamp.$lte = new Date(filters.endDate);
+    }
+  }
+
+  return query;
+}
+
+async function recordLogEntry(entry) {
+  return Log.create(entry);
+}
+
+async function listLogs(filters = {}) {
+  const page = Math.max(1, Number.parseInt(filters.page || '1', 10));
+  const limit = Math.min(100, Math.max(1, Number.parseInt(filters.limit || '20', 10)));
+  const skip = (page - 1) * limit;
+  const query = buildLogQuery(filters);
+
+  const [items, total] = await Promise.all([
+    Log.find(query).sort({ timestamp: -1 }).skip(skip).limit(limit).lean(),
+    Log.countDocuments(query)
+  ]);
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    pages: Math.ceil(total / limit)
+  };
+}
+
+async function getLogById(id) {
+  return Log.findById(id).lean();
+}
+
+module.exports = {
+  buildLogQuery,
+  recordLogEntry,
+  listLogs,
+  getLogById
+};

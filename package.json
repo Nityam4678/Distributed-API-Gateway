@@ -1,0 +1,40 @@
+{
+  "name": "distributed-api-gateway",
+  "version": "1.0.0",
+  "description": "Production-grade Node.js API gateway foundation built with Express, MongoDB, Redis, JWT, Docker, and Nginx.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "check": "node --check src/server.js && node --check src/app.js"
+  },
+  "keywords": [
+    "express",
+    "mongodb",
+    "redis",
+    "jwt",
+    "nginx",
+    "clean-architecture",
+    "api-gateway"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "compression": "^1.8.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-validator": "^7.2.1",
+    "morgan": "^1.10.0",
+    "helmet": "^8.0.0",
+    "http-proxy-middleware": "^3.0.5",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.10.0",
+    "winston": "^3.17.0",
+    "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}

@@ -1,0 +1,82 @@
+services:
+  app:
+    build:
+      context: .
+    container_name: distributed-api-gateway-app
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: /api/v1
+      CORS_ORIGIN: http://localhost
+      LOG_LEVEL: info
+      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth-service:4001
+      USER_SERVICE_URL: http://user-service:4002
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      ORDER_SERVICE_URL: http://order-service:4004
+      PAYMENT_SERVICE_URL: http://payment-service:4005
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_ALGORITHM: fixed-window
+      RATE_LIMIT_WINDOW_MS: 60000
+      RATE_LIMIT_LIMIT: 100
+      CACHE_ENABLED: true
+      CACHE_TTL_SECONDS: 60
+      CACHE_INVALIDATION_ENABLED: true
+      GATEWAY_RESPONSE_FORMAT: true
+      JWT_SECRET: change-me-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: distributed-api-gateway-nginx
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand({ ping: 1 }).ok\" localhost:27017/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: distributed-api-gateway-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+  redis_data:
