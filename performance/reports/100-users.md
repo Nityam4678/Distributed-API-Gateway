@@ -9,43 +9,43 @@ Target: http://host.docker.internal:80/api/v1/catalog
 
 | Metric | Value |
 | --- | ---: |
-| Throughput (requests/sec) | 552.57 |
-| Total Requests | 33215 |
+| Throughput (requests/sec) | 829.82 |
+| Total Requests | 49876 |
 
 ## Latency
 
 | Metric | Value |
 | --- | ---: |
-| Average | 79.92 ms |
-| Median | 5.83 ms |
-| Min | 1.23 ms |
-| Max | 30079.32 ms |
-| P90 | 17.33 ms |
-| P95 | 22.25 ms |
+| Average | 19.62 ms |
+| Median | 15.30 ms |
+| Min | 2.57 ms |
+| Max | 752.25 ms |
+| P90 | 33.60 ms |
+| P95 | 44.40 ms |
 | P99 | 0.00 ms |
 
 ## Request Statistics
 
 | Metric | Value |
 | --- | ---: |
-| Successful Requests | 0 |
-| Blocked Requests (429) | 24582 |
+| Successful Requests | 10000 |
+| Blocked Requests (429) | 39876 |
 | Client Errors (4xx except 429) | 0 |
-| Server Errors (5xx) | 8633 |
-| Total Requests | 33215 |
+| Server Errors (5xx) | 0 |
+| Total Requests | 49876 |
 
 ## Error Rate
 
-- Success Rate: 0.00%
-- Error Rate: 25.99%
+- Success Rate: 20.05%
+- Error Rate: 0.00%
 
 ## Rate Limiter Effectiveness
 
-- Blocked Requests / Total Requests: 74.01%
-- Blocked Requests (429): 24582
+- Blocked Requests / Total Requests: 79.95%
+- Blocked Requests (429): 39876
 
 ## Recommendations
 
 - The rate limiter is actively protecting the gateway. Review whether the limit is too strict if blocked traffic is expected.
-- Investigate server-side latency and upstream dependency health because 5xx responses were observed.
+- No server errors were observed. Keep monitoring upstream health as concurrency increases.
 - No client errors were observed outside 429 responses.

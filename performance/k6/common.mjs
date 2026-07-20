@@ -47,8 +47,18 @@ function getScenarioLabel(users) {
   return `${users}-users`;
 }
 
+function getReportsDirectory() {
+  return __ENV.REPORTS_DIR || '/scripts/performance/reports';
+}
+
 function recordResponseCategory(response) {
-  const status = response.status;
+  const status = response?.status;
+  const failedTransport = !response || status === 0 || response.error_code;
+
+  if (failedTransport) {
+    serverErrors.add(1);
+    return 'server';
+  }
 
   if (status >= 200 && status <= 299) {
     successfulRequests.add(1);
@@ -236,8 +246,8 @@ export function createHandleSummary(scenarioName, users) {
         `✓ Server Errors: ${formatNumber(server, 0)}`,
         `✓ Client Errors: ${formatNumber(client, 0)}`
       ].join('\n'),
-      [`reports/${scenarioName}.md`]: report,
-      [`reports/${scenarioName}.json`]: JSON.stringify(data, null, 2)
+      [`${getReportsDirectory()}/${scenarioName}.md`]: report,
+      [`${getReportsDirectory()}/${scenarioName}.json`]: JSON.stringify(data, null, 2)
     };
   };
 }
