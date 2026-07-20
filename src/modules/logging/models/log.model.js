@@ -81,6 +81,8 @@ const logSchema = new mongoose.Schema(
 );
 
 logSchema.index({ timestamp: -1, status: 1, method: 1, requestId: 1 });
+logSchema.index({ service: 1, status: 1, timestamp: -1 });
+logSchema.index({ user: 1, timestamp: -1 });
 
 const Log = mongoose.model('Log', logSchema);
 

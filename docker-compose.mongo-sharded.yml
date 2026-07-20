@@ -1,0 +1,369 @@
+x-app-base: &app_base
+  build:
+    context: .
+  image: distributed-api-gateway:latest
+  environment:
+    NODE_ENV: production
+    PORT: 3000
+    API_PREFIX: /api/v1
+    CORS_ORIGIN: http://localhost
+    LOG_LEVEL: info
+    INSTANCE_NAME: gateway
+    MONGO_URI: mongodb://mongos:27017/distributed_api_gateway?retryWrites=true&w=majority
+    REDIS_URL: redis://redis:6379
+    AUTH_SERVICE_URL: http://auth-service:4001
+    USER_SERVICE_URL: http://user-service:4002
+    CATALOG_SERVICE_URL: http://catalog-service:4003
+    ORDER_SERVICE_URL: http://order-service:4004
+    PAYMENT_SERVICE_URL: http://payment-service:4005
+    RATE_LIMIT_ENABLED: true
+    RATE_LIMIT_ALGORITHM: fixed-window
+    RATE_LIMIT_WINDOW_MS: 60000
+    RATE_LIMIT_LIMIT: 100
+    CACHE_ENABLED: true
+    CACHE_TTL_SECONDS: 60
+    CACHE_INVALIDATION_ENABLED: true
+    GATEWAY_RESPONSE_FORMAT: true
+    JWT_SECRET: change-me-in-production
+    JWT_EXPIRES_IN: 15m
+    JWT_REFRESH_EXPIRES_IN: 7d
+  depends_on:
+    mongos-init:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+  expose:
+    - "3000"
+  networks:
+    - backend
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
+services:
+  gateway:
+    <<: *app_base
+    container_name: distributed-api-gateway-sharded-gateway
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: /api/v1
+      CORS_ORIGIN: http://localhost
+      LOG_LEVEL: info
+      INSTANCE_NAME: gateway
+      MONGO_URI: mongodb://mongos:27017/distributed_api_gateway?retryWrites=true&w=majority
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth-service:4001
+      USER_SERVICE_URL: http://user-service:4002
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      ORDER_SERVICE_URL: http://order-service:4004
+      PAYMENT_SERVICE_URL: http://payment-service:4005
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_ALGORITHM: fixed-window
+      RATE_LIMIT_WINDOW_MS: 60000
+      RATE_LIMIT_LIMIT: 100
+      CACHE_ENABLED: true
+      CACHE_TTL_SECONDS: 60
+      CACHE_INVALIDATION_ENABLED: true
+      GATEWAY_RESPONSE_FORMAT: true
+      JWT_SECRET: change-me-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    networks:
+      - backend
+
+  api1:
+    <<: *app_base
+    container_name: distributed-api-gateway-sharded-api1
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: /api/v1
+      CORS_ORIGIN: http://localhost
+      LOG_LEVEL: info
+      INSTANCE_NAME: api1
+      MONGO_URI: mongodb://mongos:27017/distributed_api_gateway?retryWrites=true&w=majority
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth-service:4001
+      USER_SERVICE_URL: http://user-service:4002
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      ORDER_SERVICE_URL: http://order-service:4004
+      PAYMENT_SERVICE_URL: http://payment-service:4005
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_ALGORITHM: fixed-window
+      RATE_LIMIT_WINDOW_MS: 60000
+      RATE_LIMIT_LIMIT: 100
+      CACHE_ENABLED: true
+      CACHE_TTL_SECONDS: 60
+      CACHE_INVALIDATION_ENABLED: true
+      GATEWAY_RESPONSE_FORMAT: true
+      JWT_SECRET: change-me-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    networks:
+      - backend
+
+  api2:
+    <<: *app_base
+    container_name: distributed-api-gateway-sharded-api2
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: /api/v1
+      CORS_ORIGIN: http://localhost
+      LOG_LEVEL: info
+      INSTANCE_NAME: api2
+      MONGO_URI: mongodb://mongos:27017/distributed_api_gateway?retryWrites=true&w=majority
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth-service:4001
+      USER_SERVICE_URL: http://user-service:4002
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      ORDER_SERVICE_URL: http://order-service:4004
+      PAYMENT_SERVICE_URL: http://payment-service:4005
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_ALGORITHM: fixed-window
+      RATE_LIMIT_WINDOW_MS: 60000
+      RATE_LIMIT_LIMIT: 100
+      CACHE_ENABLED: true
+      CACHE_TTL_SECONDS: 60
+      CACHE_INVALIDATION_ENABLED: true
+      GATEWAY_RESPONSE_FORMAT: true
+      JWT_SECRET: change-me-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    networks:
+      - backend
+
+  catalog-service:
+    <<: *app_base
+    container_name: distributed-api-gateway-sharded-catalog-service
+    command: ["node", "src/catalog-server.js"]
+    environment:
+      NODE_ENV: production
+      PORT: 4003
+      INSTANCE_NAME: catalog-service
+    expose:
+      - "4003"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4003/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - backend
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: distributed-api-gateway-sharded-nginx
+    depends_on:
+      gateway:
+        condition: service_healthy
+      api1:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - frontend
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: distributed-api-gateway-sharded-redis
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  configsvr-1:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-configsvr-1
+    command: ["mongod", "--configsvr", "--replSet", "cfgRS", "--port", "27019", "--bind_ip_all"]
+    volumes:
+      - configsvr_1_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27019 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  configsvr-2:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-configsvr-2
+    command: ["mongod", "--configsvr", "--replSet", "cfgRS", "--port", "27019", "--bind_ip_all"]
+    volumes:
+      - configsvr_2_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27019 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  configsvr-3:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-configsvr-3
+    command: ["mongod", "--configsvr", "--replSet", "cfgRS", "--port", "27019", "--bind_ip_all"]
+    volumes:
+      - configsvr_3_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27019 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  shard1-a:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-shard1-a
+    command: ["mongod", "--shardsvr", "--replSet", "shard1RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - shard1_a_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27018 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  shard1-b:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-shard1-b
+    command: ["mongod", "--shardsvr", "--replSet", "shard1RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - shard1_b_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27018 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  shard2-a:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-shard2-a
+    command: ["mongod", "--shardsvr", "--replSet", "shard2RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - shard2_a_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27018 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  shard2-b:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-shard2-b
+    command: ["mongod", "--shardsvr", "--replSet", "shard2RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - shard2_b_data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27018 --eval \"db.adminCommand({ ping: 1 }).ok\" localhost/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  mongos:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-mongos
+    command: ["mongos", "--configdb", "cfgRS/configsvr-1:27019,configsvr-2:27019,configsvr-3:27019", "--bind_ip_all", "--port", "27017"]
+    depends_on:
+      mongos-init:
+        condition: service_completed_successfully
+    ports:
+      - "27017:27017"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand({ ping: 1 }).ok\" localhost:27017/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  mongos-init:
+    image: mongo:7.0
+    container_name: distributed-api-gateway-mongos-init
+    depends_on:
+      configsvr-1:
+        condition: service_healthy
+      configsvr-2:
+        condition: service_healthy
+      configsvr-3:
+        condition: service_healthy
+      shard1-a:
+        condition: service_healthy
+      shard1-b:
+        condition: service_healthy
+      shard2-a:
+        condition: service_healthy
+      shard2-b:
+        condition: service_healthy
+    volumes:
+      - ./docker/mongo/shard/init-sharding.js:/scripts/init-sharding.js:ro
+    entrypoint: ["sh", "-lc"]
+    command: "mongosh --quiet /scripts/init-sharding.js"
+    networks:
+      - backend
+    restart: "no"
+
+volumes:
+  configsvr_1_data:
+  configsvr_2_data:
+  configsvr_3_data:
+  shard1_a_data:
+  shard1_b_data:
+  shard2_a_data:
+  shard2_b_data:
+  redis_data:
+
+networks:
+  frontend:
+  backend:

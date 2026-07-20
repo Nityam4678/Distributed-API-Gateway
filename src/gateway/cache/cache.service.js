@@ -1,6 +1,7 @@
 const env = require('../../config/env');
 const { getRedisClient } = require('../../config/redis');
 const { buildCacheKey, buildCachePrefix } = require('./cache-key.service');
+const { recordRedisOperation, recordRedisError } = require('../../modules/monitoring');
 
 function getHashKey(cacheKey) {
   return `data:${cacheKey}`;
@@ -14,6 +15,7 @@ async function getCachedResponse(context) {
     return { hit: false, cacheKey, payload: null };
   }
 
+  recordRedisOperation('hgetall');
   const cached = await redisClient.hGetAll(getHashKey(cacheKey));
 
   if (!cached || Object.keys(cached).length === 0) {
@@ -42,6 +44,7 @@ async function setCachedResponse(context, response) {
   const cacheKey = buildCacheKey(context);
   const hashKey = getHashKey(cacheKey);
 
+  recordRedisOperation('hset');
   await redisClient.hSet(hashKey, {
     statusCode: String(response.statusCode),
     headers: JSON.stringify(response.headers || {}),
@@ -50,6 +53,7 @@ async function setCachedResponse(context, response) {
     ttlSeconds: String(env.cacheTtlSeconds)
   });
 
+  recordRedisOperation('expire');
   await redisClient.expire(hashKey, env.cacheTtlSeconds);
 
   return cacheKey;
@@ -66,6 +70,7 @@ async function invalidateCache(context) {
   let removed = 0;
 
   for await (const key of redisClient.scanIterator({ MATCH: `${prefix}*` })) {
+    recordRedisOperation('del');
     await redisClient.del(key);
     removed += 1;
   }

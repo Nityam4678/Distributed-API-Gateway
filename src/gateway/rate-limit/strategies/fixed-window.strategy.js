@@ -18,6 +18,8 @@ class FixedWindowRateLimitStrategy {
 
   async evaluate({ key, limit, windowMs }) {
     const windowSeconds = Math.ceil(windowMs / 1000);
+    const { recordRedisOperation } = require('../../../modules/monitoring');
+    recordRedisOperation('eval_fixed_window');
     const result = await this.redisClient.eval(this.script, {
       keys: [key],
       arguments: [String(limit), String(windowSeconds)]

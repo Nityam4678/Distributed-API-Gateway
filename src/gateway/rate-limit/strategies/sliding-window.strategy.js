@@ -34,6 +34,8 @@ class SlidingWindowRateLimitStrategy {
   }
 
   async evaluate({ key, limit, windowMs, now }) {
+    const { recordRedisOperation } = require('../../../modules/monitoring');
+    recordRedisOperation('eval_sliding_window');
     const result = await this.redisClient.eval(this.script, {
       keys: [key],
       arguments: [String(limit), String(windowMs), String(now), randomUUID()]

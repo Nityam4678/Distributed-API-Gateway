@@ -1,6 +1,7 @@
 const { createClient } = require('redis');
 const env = require('./env');
 const logger = require('./logger');
+const { recordRedisOperation, recordRedisError } = require('../modules/monitoring');
 
 let client;
 
@@ -33,6 +34,7 @@ function getRedisClient() {
 
     client.on('error', (error) => {
       logger.error({ err: error }, 'Redis client error');
+      recordRedisError('client_error');
     });
   }
 
@@ -43,6 +45,7 @@ async function connectRedis() {
   const redisClient = getRedisClient();
 
   if (!redisClient.isOpen) {
+    recordRedisOperation('connect');
     await withRetry(() => redisClient.connect(), 'Redis');
     logger.info({ redisUrl: env.redisUrl }, 'Redis connected');
   }
@@ -52,6 +55,7 @@ async function connectRedis() {
 
 async function disconnectRedis() {
   if (client && client.isOpen) {
+    recordRedisOperation('quit');
     await client.quit();
     logger.info('Redis disconnected');
   }

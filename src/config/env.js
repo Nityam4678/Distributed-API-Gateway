@@ -53,6 +53,7 @@ const env = {
   cacheEnabled: process.env.CACHE_ENABLED !== 'false',
   cacheTtlSeconds: parsePositiveInt(process.env.CACHE_TTL_SECONDS, '60'),
   cacheInvalidationEnabled: process.env.CACHE_INVALIDATION_ENABLED !== 'false',
+  instanceName: process.env.INSTANCE_NAME || 'api-server',
   jwtSecret: process.env.JWT_SECRET || (nodeEnv === 'production' ? undefined : 'dev-only-jwt-secret'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d'

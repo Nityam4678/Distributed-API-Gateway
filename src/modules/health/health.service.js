@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { getRedisClient } = require('../../config/redis');
+const env = require('../../config/env');
 
 async function buildHealthPayload() {
   const redisClient = getRedisClient();
@@ -10,6 +11,7 @@ async function buildHealthPayload() {
   return {
     status: overallStatus,
     service: 'distributed-api-gateway',
+    instance: env.instanceName,
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
     dependencies: {
