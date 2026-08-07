@@ -1,6 +1,6 @@
-const mongos = new Mongo('mongodb://mongos:27017/admin');
+const mongos = new Mongo('mongodb://mongos:27017/admin'); //connection to mongoDB server
 const adminDb = mongos.getDB('admin');
-
+// This function waits until a MongoDB container is running.
 function waitForReady(port, name) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {

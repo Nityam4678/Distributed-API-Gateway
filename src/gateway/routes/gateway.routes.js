@@ -6,7 +6,17 @@ const createRateLimiter = require('../middleware/rate-limiter.middleware');
 const createCacheMiddleware = require('../middleware/cache.middleware');
 const createGatewayProxy = require('../middleware/proxy.middleware');
 
-function buildGatewayRouter() {
+
+// Not require to write it manually
+// router.use(
+//     "/users",
+//     validateGatewayJwt,
+//     rateLimiter,
+//     cacheMiddleware,
+//     proxyMiddleware
+// );
+
+function buildGatewayRouter() { 
   const router = express.Router();
 
   getRegisteredServices().forEach((service) => {

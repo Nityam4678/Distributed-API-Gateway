@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const env = require('./env');
 const logger = require('./logger');
 
+// This pauses execution for a specified number of milliseconds.
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -30,8 +31,10 @@ async function connectMongo() {
     return mongoose.connection;
   }
 
+    //serverSelectionTimeoutMS: 5000 ==> Try to find a MongoDB server, but if you can't 
+    // connect within 5 seconds, stop trying and throw an error.
   await withRetry(() => mongoose.connect(env.mongoUri, {
-    serverSelectionTimeoutMS: 5000
+    serverSelectionTimeoutMS: 5000 
   }), 'MongoDB');
 
   logger.info({ mongoUri: env.mongoUri }, 'MongoDB connected');

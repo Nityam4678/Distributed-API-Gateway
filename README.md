@@ -1,8 +1,18 @@
 # Distributed API Gateway
 
-Production-grade API Gateway built with Node.js, Express.js, MongoDB, Redis, JWT, Docker, and Nginx.
+built with Node.js, Express.js, MongoDB, Redis, JWT, Docker, and Nginx.
 
-This repository now behaves as a production-style gateway edge layer:
+## Request-rate
+![Request](Images/Request-rate.png)
+## Latency
+![Latency](Images/Latency.png)
+## Memory
+![Memory](Images/Memory.png)
+## Redis-Usage
+![Redis-Usage](Images/Redis%20Usage.png)
+## CPU-Usage
+![CPU-Usage](Images/CPU-Usage.png)
+This repository now behaves as a  gateway edge layer:
 
 - JWT validation before forwarding protected requests
 - Request logging through structured HTTP logging

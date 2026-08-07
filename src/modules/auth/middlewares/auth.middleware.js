@@ -13,7 +13,6 @@ async function authenticateAccessToken(req, res, next) {
     const token = header.slice(7).trim();
     const decoded = verifyAccessToken(token);
     const user = await User.findById(decoded.sub);
-
     if (!user || !user.isActive) {
       return next(new AppError('User not authorized', 401));
     }

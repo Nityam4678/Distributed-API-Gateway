@@ -14,8 +14,8 @@ const requestLogger = morgan(requestLineFormat, {
       logger.info(message.trim(), { source: 'morgan' });
     }
   }
-});
-
+}); 
+// This function creates the document that will be stored in MongoDB.
 function buildRequestLogEntry(req, res) {
   const elapsedNs = process.hrtime.bigint() - req.requestStartedAt;
   const elapsedMs = Number(elapsedNs) / 1000000;
@@ -41,7 +41,7 @@ function buildRequestLogEntry(req, res) {
     }
   };
 }
-
+// This middleware executes for every request.
 function requestLoggerMiddleware(req, res, next) {
   req.requestStartedAt = process.hrtime.bigint();
   requestLogger(req, res, () => {});

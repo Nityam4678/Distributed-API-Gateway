@@ -1,5 +1,8 @@
 const Log = require('../models/log.model');
 
+
+// This function creates a MongoDB
+//  query dynamically based on the filters received from the client.
 function buildLogQuery(filters = {}) {
   const query = {};
 

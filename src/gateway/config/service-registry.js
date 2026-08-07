@@ -1,11 +1,12 @@
 const env = require('../../config/env');
 
+// This array stores metadata about every microservice.
 const services = [
   {
     name: 'auth',
     prefix: '/auth',
     target: env.authServiceUrl,
-    requiresAuth: false,
+    requiresAuth: false, //require JWT authentication.
     rateLimited: false
   },
   {
@@ -18,7 +19,7 @@ const services = [
   {
     name: 'catalog',
     prefix: '/catalog',
-    target: env.catalogServiceUrl,
+    target: env.catalogServiceUrl, 
     requiresAuth: false,
     rateLimited: true
   },

@@ -2,7 +2,8 @@ const { createClient } = require('redis');
 const env = require('./env');
 const logger = require('./logger');
 const { recordRedisOperation, recordRedisError } = require('../modules/monitoring');
-
+// recordRedisOperation and recordRedisError are functions 
+// that log Redis operations and errors for monitoring purposes.
 let client;
 
 function sleep(ms) {

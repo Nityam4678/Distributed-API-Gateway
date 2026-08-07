@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
 function parsePort(value) {
   const port = Number.parseInt(value || '3000', 10);
@@ -9,6 +10,7 @@ function parsePort(value) {
 
   return port;
 }
+
 
 function parsePositiveInt(value, fallback) {
   const parsed = Number.parseInt(value ?? fallback, 10);

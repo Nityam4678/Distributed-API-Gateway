@@ -4,7 +4,7 @@ const { getCachedResponse } = require('../cache');
 const { recordCacheEvent } = require('../../modules/monitoring');
 
 function createCacheMiddleware(service) {
-  return async function cacheMiddleware(req, res, next) {
+  return async function cacheMiddleware(req, res, next) { 
     if (!env.cacheEnabled || req.method !== 'GET') {
       return next();
     }

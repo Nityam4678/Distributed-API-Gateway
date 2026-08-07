@@ -24,7 +24,7 @@ function formatNumber(value, digits = 2) {
 }
 
 function getScenarioDuration() {
-  return __ENV.DURATION || '1m';
+  return __ENV.DURATION || '10s';
 }
 
 function getPauseSeconds() {

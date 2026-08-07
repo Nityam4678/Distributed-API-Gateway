@@ -5,7 +5,7 @@ const { recordRedisOperation, recordRedisError } = require('../../modules/monito
 
 function getHashKey(cacheKey) {
   return `data:${cacheKey}`;
-}
+} 
 
 async function getCachedResponse(context) {
   const redisClient = getRedisClient();

@@ -1,9 +1,54 @@
 const { createProxyMiddleware, responseInterceptor, fixRequestBody } = require('http-proxy-middleware');
 const env = require('../../config/env');
 const logger = require('../../config/logger');
-const AppError = require('../../common/errors/app-error');
 const { buildSuccessResponse, buildErrorResponse } = require('../../common/http/api-response');
 const { setCachedResponse, invalidateCache } = require('../cache');
+
+const UPSTREAM_BODY_LOG_LIMIT = 4096;
+
+function resolveTargetUrl(service, req) {
+  const base = String(service.target || '').replace(/\/$/, '');
+  const path = req.url || '/';
+
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function formatUpstreamBodyForLog(responseBuffer) {
+  if (!responseBuffer || !responseBuffer.length) {
+    return '';
+  }
+
+  const text = responseBuffer.toString('utf8');
+
+  if (text.length <= UPSTREAM_BODY_LOG_LIMIT) {
+    return text;
+  }
+
+  return `${text.slice(0, UPSTREAM_BODY_LOG_LIMIT)}…[truncated]`;
+}
+
+function logProxyFailure({
+  message,
+  error,
+  service,
+  req,
+  targetUrl,
+  upstreamStatusCode,
+  upstreamBody
+}) {
+  logger.error({
+    err: error,
+    stack: error?.stack,
+    service: service.name,
+    target: service.target,
+    targetUrl,
+    upstreamStatusCode,
+    upstreamResponseBody: upstreamBody,
+    requestId: req.requestId || req.id,
+    method: req.method,
+    path: req.url
+  }, message);
+}
 
 function createGatewayProxy(service) {
   const proxy = createProxyMiddleware({
@@ -26,58 +71,130 @@ function createGatewayProxy(service) {
         fixRequestBody(proxyReq, req);
       },
       proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
+        const targetUrl = resolveTargetUrl(service, req);
+        const upstreamStatusCode = proxyRes.statusCode || 200;
+        const upstreamBodyForLog = formatUpstreamBodyForLog(responseBuffer);
         const contentType = String(proxyRes.headers['content-type'] || '');
         const requestId = req.requestId || req.id;
 
-        res.setHeader('x-request-id', requestId);
-        res.setHeader('x-gateway-service', service.name);
-
-        if (!env.gatewayResponseFormat || !contentType.includes('application/json')) {
-          return responseBuffer;
-        }
-
-        let payload;
-
         try {
-          payload = JSON.parse(responseBuffer.toString('utf8'));
+          res.setHeader('x-request-id', requestId);
+          res.setHeader('x-gateway-service', service.name);
+
+          if (!env.gatewayResponseFormat || !contentType.includes('application/json')) {
+            return responseBuffer;
+          }
+
+          let payload;
+
+          try {
+            payload = JSON.parse(responseBuffer.toString('utf8'));
+          } catch (parseError) {
+            logProxyFailure({
+              message: 'Gateway proxy skipped JSON transform (parse failed); returning upstream body',
+              error: parseError,
+              service,
+              req,
+              targetUrl,
+              upstreamStatusCode,
+              upstreamBody: upstreamBodyForLog
+            });
+            return responseBuffer;
+          }
+
+          if (req.method === 'GET' && req.cacheContext) {
+            try {
+              await setCachedResponse(req.cacheContext, {
+                statusCode: upstreamStatusCode,
+                headers: {
+                  'content-type': contentType
+                },
+                body: payload
+              });
+            } catch (cacheError) {
+              logProxyFailure({
+                message: 'Gateway proxy cache write failed; continuing with response transform',
+                error: cacheError,
+                service,
+                req,
+                targetUrl,
+                upstreamStatusCode,
+                upstreamBody: upstreamBodyForLog
+              });
+            }
+          }
+
+          if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+            try {
+              await invalidateCache({
+                serviceName: service.name,
+                userId: req.gatewayAuth?.subject || req.auth?.userId || req.ip || 'anonymous',
+                basePath: req.baseUrl || service.prefix,
+                method: 'GET'
+              });
+            } catch (invalidateError) {
+              logProxyFailure({
+                message: 'Gateway proxy cache invalidation failed; continuing with response transform',
+                error: invalidateError,
+                service,
+                req,
+                targetUrl,
+                upstreamStatusCode,
+                upstreamBody: upstreamBodyForLog
+              });
+            }
+          }
+
+          try {
+            return JSON.stringify(buildSuccessResponse({
+              data: payload,
+              message: `${service.name} service response`,
+              statusCode: upstreamStatusCode,
+              requestId,
+              meta: {
+                service: service.name,
+                upstreamStatusCode,
+                target: service.target
+              }
+            }));
+          } catch (transformError) {
+            logProxyFailure({
+              message: 'Gateway proxy response transform failed; returning upstream body',
+              error: transformError,
+              service,
+              req,
+              targetUrl,
+              upstreamStatusCode,
+              upstreamBody: upstreamBodyForLog
+            });
+            return responseBuffer;
+          }
         } catch (error) {
+          logProxyFailure({
+            message: 'Gateway proxy response interceptor failed; returning upstream body',
+            error,
+            service,
+            req,
+            targetUrl,
+            upstreamStatusCode,
+            upstreamBody: upstreamBodyForLog
+          });
           return responseBuffer;
         }
-
-        if (req.method === 'GET' && req.cacheContext) {
-          await setCachedResponse(req.cacheContext, {
-            statusCode: proxyRes.statusCode || 200,
-            headers: {
-              'content-type': contentType
-            },
-            body: payload
-          });
-        }
-
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-          await invalidateCache({
-            serviceName: service.name,
-            userId: req.gatewayAuth?.subject || req.auth?.userId || req.ip || 'anonymous',
-            basePath: req.baseUrl || service.prefix,
-            method: 'GET'
-          });
-        }
-
-        return JSON.stringify(buildSuccessResponse({
-          data: payload,
-          message: `${service.name} service response`,
-          statusCode: proxyRes.statusCode || 200,
-          requestId,
-          meta: {
-            service: service.name,
-            upstreamStatusCode: proxyRes.statusCode || 200,
-            target: service.target
-          }
-        }));
       })
     },
     onError(error, req, res) {
-      logger.error({ err: error, service: service.name, requestId: req.requestId }, 'Gateway proxy failed');
+      const targetUrl = resolveTargetUrl(service, req);
+
+      logProxyFailure({
+        message: 'Gateway proxy transport failed',
+        error,
+        service,
+        req,
+        targetUrl,
+        upstreamStatusCode: null,
+        upstreamBody: null
+      });
 
       if (res.headersSent) {
         return;
@@ -91,7 +208,8 @@ function createGatewayProxy(service) {
         requestId: req.requestId || req.id,
         details: {
           service: service.name,
-          target: service.target
+          target: service.target,
+          targetUrl
         }
       }));
     }
