@@ -2,8 +2,6 @@
 
 Production-grade API Gateway built with Node.js, Express.js, MongoDB, Redis, JWT, Docker, and Nginx.
 
-## Phase 1 Scope
-
 This repository now behaves as a production-style gateway edge layer:
 
 - JWT validation before forwarding protected requests
