@@ -1,4 +1,5 @@
 node_modules
+frontend/
 npm-debug.log*
 .env
 .git
