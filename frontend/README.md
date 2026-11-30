@@ -1,6 +1,6 @@
 # Nexus frontend
 
-Nexus is the Phase 1 observability console for the Distributed API Gateway. It starts independently of the gateway, Redis, MongoDB, Prometheus, Grafana, and Docker. All telemetry and notifications are labelled demo fixtures. Environment and time-window controls select local datasets.
+Nexus is the observability console for the Distributed API Gateway. It starts independently of the gateway, Redis, MongoDB, Prometheus, Grafana, and Docker. All telemetry and notifications are labelled demo fixtures. Environment and time-window controls select local datasets.
 
 ## Run locally
 
@@ -24,12 +24,12 @@ The build writes static assets to `frontend/dist/`. When hosting the frontend, c
 
 ## Pages
 
-| View | Route | Available in Phase 1 |
+| View | Route | Features |
 | --- | --- | --- |
 | Landing | `/` | Dashboard and topology entry points |
 | Login and registration | `/login`, `/register` | Sample credentials and browser-local demo profiles |
 | Overview | `/overview` | Metrics, traffic trend, topology, registry, recent events |
-| 3D infrastructure | `/infrastructure` | Keyboard-selectable map, lazy-loaded WebGL orbit view and node inspector |
+| 3D infrastructure | `/infrastructure` | Interactive 14-node WebGL topology, camera presets, demo traffic, and a keyboard-accessible 2D fallback |
 | Live requests | `/requests` | Replay, pause, search, status filters and request details |
 | Microservices | `/microservices` | Registered upstreams, deployment details, JWT and limiter policies |
 | Load balancing | `/load-balancing` | Per-instance mock traffic and Nginx upstream configuration |
@@ -47,5 +47,5 @@ The build writes static assets to `frontend/dist/`. When hosting the frontend, c
 - Prometheus scrapes `/metrics` on the three gateway instances every 15 seconds. The existing Grafana provisioning defines dashboards for traffic, latency, blocked requests, Redis, memory, CPU and API usage. Privileged log and optimization APIs require an admin token.
 - `src/services/demo.ts` supplies deterministic snapshots. `src/hooks/useTelemetry.ts` keys TanStack Query entries by data source, environment and time window. `src/types/telemetry.ts` defines the frontend contract. These are the integration points for future API adapters.
 - Demo accounts use invented credentials. Registration stores a local salted password verifier and a display name. Login, request replay, and k6 profile selection operate entirely in the browser. Use localhost or HTTPS for Web Crypto. The console provides no backend authorization.
-- `src/scenes/` owns the logical map and on-demand Three.js scene. The component list and isometric map offer a keyboard-accessible way to inspect the same topology.
+- `src/scenes/infrastructure/` defines the topology of the base Compose deployment and registry. The demo view simulates deployment states and metrics. Configuration view shows registry-only targets as Configured and Compose runtime states as Unknown. The particle renderer accepts any implementation of `TrafficSource` in `events.ts`.
 
