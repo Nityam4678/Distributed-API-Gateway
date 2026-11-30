@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { byId, statusColors, statusOf, type GraphProps, type NodeId } from "./graph"
+import { byId, statusColors, statusName, type GraphProps, type NodeId } from "./graph"
 
 const layout: Record<NodeId, [number, number]> = {
   clients: [86, 238],
@@ -27,7 +27,7 @@ const zones = [
   [634, 391, "Storage"],
 ] as const
 
-export function InfrastructureMap({ nodes, links, selected, select, source, labels }: GraphProps) {
+export function InfrastructureMap({ nodes, links, selected, select, labels }: GraphProps) {
   const id = useId()
   return (
     <div className="nx-map-scroll" tabIndex={0} aria-label="Scrollable topology map">
@@ -57,13 +57,13 @@ export function InfrastructureMap({ nodes, links, selected, select, source, labe
               stroke={kind === "Monitoring" ? "#ddaf75" : byId[to].color}
               strokeWidth={active ? 2.2 : 1.1}
               strokeOpacity={active ? .85 : .27}
-              strokeDasharray={byId[to].origin === "Registry" || kind === "Monitoring" ? "4 5" : undefined}
+              strokeDasharray={nodes.find((node) => node.id === to)?.status === "undeployed" || kind === "Monitoring" ? "4 5" : undefined}
             />
           )
         })}
         {nodes.map((node) => {
           const [x, y] = layout[node.id]
-          const status = statusOf(node, source)
+          const status = node.status
           const active = node.id === selected
           return (
             <g
@@ -73,7 +73,7 @@ export function InfrastructureMap({ nodes, links, selected, select, source, labe
               role="button"
               tabIndex={0}
               aria-pressed={active}
-              aria-label={`${node.name}, ${status}`}
+              aria-label={`${node.name}, ${statusName(status)}`}
               onClick={() => select(node.id)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -82,13 +82,13 @@ export function InfrastructureMap({ nodes, links, selected, select, source, labe
                 }
               }}
             >
-              <title>{`${node.name} · ${node.instance} · ${status}`}</title>
+              <title>{`${node.name} · ${node.instance} · ${statusName(status)}`}</title>
               <rect className="nx-graph-card" x="-65" y="-26" width="130" height="52" rx="9"
                 fill={active ? "#143044" : "#101c2d"} stroke={node.color} strokeOpacity={active ? 1 : .44} />
               <rect x="-65" y="-11" width="3" height="22" rx="1.5" fill={node.color} />
               {labels && <text x="-51" y="-3" className="nx-graph-title">{node.name}</text>}
               <circle cx="-48" cy={labels ? 12 : 0} r="3" fill={statusColors[status]} />
-              <text x="-39" y={labels ? 15 : 3} className="nx-graph-status">{status}</text>
+              <text x="-39" y={labels ? 15 : 3} className="nx-graph-status">{statusName(status)}</text>
               {active && <circle cx="51" cy="-12" r="3" fill={node.color} />}
             </g>
           )

@@ -1,4 +1,4 @@
-import type { NodeId } from "./graph"
+import type { Edge, NodeId, RequestEntry } from "../../types/telemetry"
 
 export const eventColors = {
   normal: "#00d9ff", success: "#25e68b", cache: "#b470ff", limited: "#ffac42", failed: "#ff535e",
@@ -12,41 +12,42 @@ export interface TrafficSource {
   subscribe(listener: (event: TrafficEvent) => void): () => void
 }
 
-const scenarios = ["success", "cache", "normal", "limited", "failed"] as const
-
-function demoPath(request: number): TrafficEvent[] {
-  const kind = scenarios[request % scenarios.length]
-  const instance = kind === "failed" ? "api2" : request % 2 ? "api1" : "gateway"
-  const path: TrafficEvent[] = [
-    { from: "clients", to: "nginx", kind: "normal" },
-    { from: "nginx", to: instance, kind: kind === "failed" ? "failed" : "normal" },
-  ]
-  if (kind !== "failed") {
-    const target = kind === "success" || kind === "normal" ? "catalog" : "redis"
-    path.push({ from: instance, to: target, kind: "normal" }, { from: target, to: instance, kind })
-  }
-  path.push({ from: instance, to: "nginx", kind }, { from: "nginx", to: "clients", kind })
-  return path
-}
-
-// The renderer consumes individual directed hops from any TrafficSource.
-export function demoEvents(interval = 370): TrafficSource {
+export function trafficFeed() {
+  let pending: TrafficEvent[] = []
+  const seen = new Set<string>()
   return {
-    subscribe(emit) {
-      let request = 0
-      let step = 0
-      let path = demoPath(request)
-      function next() {
-        emit(path[step++])
-        if (step === path.length) {
-          path = demoPath(++request)
-          step = 0
-        }
-      }
-      next()
-      const timer = setInterval(next, interval)
-      return () => clearInterval(timer)
+    subscribe(emit: (event: TrafficEvent) => void) {
+      const timer = window.setInterval(() => {
+        const event = pending.shift()
+        if (event) emit(event)
+      }, 230)
+      return () => window.clearInterval(timer)
     },
+    update(entries: RequestEntry[], links: Edge[], observedAt: string) {
+      const since = Date.parse(observedAt) - 20_000
+      const hasEdge = (from: NodeId, to: NodeId) => links.some((edge) => edge.from === from && edge.to === to)
+      for (const entry of entries.slice().reverse()) {
+        if (seen.has(entry.id) || Date.parse(entry.time) < since) continue
+        seen.add(entry.id)
+        const gateway = entry.instance
+        if (!gateway) continue
+        const ingress = hasEdge("nginx", gateway) ? "nginx" : "clients"
+        if (!hasEdge(ingress, gateway)) continue
+        const result: EventKind = entry.status === 429 ? "limited" : entry.status >= 400 ? "failed"
+          : entry.cacheHit ? "cache" : entry.status < 300 ? "success" : "normal"
+        if (ingress === "nginx") pending.push({ from: "clients", to: "nginx", kind: "normal" })
+        pending.push({ from: ingress, to: gateway, kind: "normal" })
+        const dependency = entry.cacheHit || entry.status === 429 ? "redis" : entry.upstreamAttempted ? entry.service : null
+        if (dependency && hasEdge(gateway, dependency)) {
+          pending.push({ from: gateway, to: dependency, kind: "normal" }, { from: dependency, to: gateway, kind: result })
+        }
+        pending.push({ from: gateway, to: ingress, kind: result })
+        if (ingress === "nginx") pending.push({ from: "nginx", to: "clients", kind: result })
+      }
+      if (pending.length > 36) pending = pending.slice(-36)
+      while (seen.size > 250) seen.delete(seen.values().next().value!)
+    },
+    clear() { pending = [] },
   }
 }
 

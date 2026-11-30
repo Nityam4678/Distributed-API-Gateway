@@ -215,7 +215,10 @@ function createGatewayProxy(service) {
     }
   });
 
-  return (req, res, next) => proxy(req, res, next);
+  return (req, res, next) => {
+    req.observedUpstreamAttempt = true;
+    return proxy(req, res, next);
+  };
 }
 
 module.exports = createGatewayProxy;

@@ -6,9 +6,9 @@ scrape_configs:
   - job_name: gateway
     metrics_path: /metrics
     static_configs:
-      - targets:
-          - gateway:3000
-          - api1:3000
-          - api2:3000
-        labels:
-          app: distributed-api-gateway
+      - targets: ['gateway:3000']
+        labels: { app: distributed-api-gateway, gateway_node: gateway }
+      - targets: ['api1:3000']
+        labels: { app: distributed-api-gateway, gateway_node: api1 }
+      - targets: ['api2:3000']
+        labels: { app: distributed-api-gateway, gateway_node: api2 }

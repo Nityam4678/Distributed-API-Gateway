@@ -1,29 +1,28 @@
 import { motion } from "framer-motion"
 import { Activity, ArrowUpRight, Clock3, Cpu, HardDrive, Server, X } from "lucide-react"
-import {
-  components, metricsFor, neighbors, statusColors, statusOf,
-  type ComponentNode, type NodeId, type Source,
-} from "./graph"
-import type { Environment } from "../../types/telemetry"
+import { statusColors, statusName, type ComponentNode, type Edge, type NodeId } from "./graph"
+import { displayMetric } from "../../components/observability"
 
 type InspectorProps = {
   node?: ComponentNode
-  source: Source
-  environment: Environment
+  nodes: ComponentNode[]
+  links: Edge[]
   reducedMotion: boolean
   select: (id: NodeId) => void
   clear: () => void
 }
 
-export function NodeInspector({ node, source, environment, reducedMotion, select, clear }: InspectorProps) {
-  const status = node && statusOf(node, source)
-  const metrics = node && metricsFor(node, source, environment)
-  const requestCount = metrics?.requests?.toLocaleString()
+export function NodeInspector({ node, nodes, links, reducedMotion, select, clear }: InspectorProps) {
+  const status = node?.status
+  const metrics = node?.metrics
+  const requestCount = metrics?.requests == null ? null : displayMetric(metrics.requests, 0)
+  const connected = nodes.filter(({ id }) => links.some(({ from, to }) =>
+    (from === node?.id && to === id) || (to === node?.id && from === id)))
   const facts = [
-    { icon: Activity, title: "Requests", value: requestCount },
-    { icon: Clock3, title: "Latency (p95)", value: metrics?.latency == null ? null : `${metrics.latency} ms` },
-    { icon: Cpu, title: "CPU", value: metrics?.cpu == null ? null : `${metrics.cpu}%` },
-    { icon: HardDrive, title: "Memory", value: metrics?.memory == null ? null : `${metrics.memory} MB` },
+    { icon: Activity, title: "Window requests", value: requestCount },
+    { icon: Clock3, title: "Latency (p95)", value: metrics?.latency == null ? null : `${displayMetric(metrics.latency)} ms` },
+    { icon: Cpu, title: "CPU", value: metrics?.cpu == null ? null : `${displayMetric(metrics.cpu)}%` },
+    { icon: HardDrive, title: "Memory", value: metrics?.memoryBytes == null ? null : `${displayMetric(metrics.memoryBytes / 1024 ** 2)} MiB` },
   ]
 
   return (
@@ -36,7 +35,7 @@ export function NodeInspector({ node, source, environment, reducedMotion, select
         <label htmlFor="nx-node-picker">Infrastructure component</label>
         <select id="nx-node-picker" value={node?.id ?? ""} onChange={(e) => select(e.target.value as NodeId)}>
           <option value="" disabled>Select a component</option>
-          {components.map((component) => <option key={component.id} value={component.id}>{component.name}</option>)}
+          {nodes.map((component) => <option key={component.id} value={component.id}>{component.name}</option>)}
         </select>
       </div>
       {node && status ? (
@@ -51,15 +50,15 @@ export function NodeInspector({ node, source, environment, reducedMotion, select
           <div className="nx-node-heading">
             <span className="nx-node-layer">{node.layer}</span>
             <h3>{node.name}</h3>
-            <span className="nx-status" style={{ color: statusColors[status] }}><i />{status}</span>
+            <span className="nx-status" style={{ color: statusColors[status] }}><i />{statusName(status)}</span>
           </div>
           <p className="nx-node-description">{node.description}</p>
           <dl className="nx-instance">
-            <div><dt>Instance</dt><dd>{node.instance}{node.port != null ? `:${node.port}` : ""}</dd></div>
+            <div><dt>Instance</dt><dd>{node.instance}</dd></div>
             <div><dt>Defined by</dt><dd>{node.origin}</dd></div>
           </dl>
           <div className="nx-telemetry-head">
-            <h4>Telemetry</h4><span>{metrics ? "Demo metrics" : "Unavailable"}</span>
+            <h4>Telemetry</h4><span>{metrics ? "Prometheus" : "No instance metrics"}</span>
           </div>
           <dl className="nx-metrics">
             {facts.map(({ icon: Icon, title, value }) => (
@@ -68,7 +67,7 @@ export function NodeInspector({ node, source, environment, reducedMotion, select
           </dl>
           <h4 className="nx-connections-title">Connected services</h4>
           <ul className="nx-neighbors">
-            {neighbors(node.id).map((neighbor) => (
+            {connected.map((neighbor) => (
               <li key={neighbor.id}>
                 <button onClick={() => select(neighbor.id)}>
                   <i style={{ background: neighbor.color }} />

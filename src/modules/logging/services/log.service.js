@@ -56,6 +56,17 @@ async function listLogs(filters = {}) {
   };
 }
 
+async function recentGatewayRequests({ since, routes, limit }) {
+  if (!routes.length) return [];
+  const patterns = routes.map((route) => route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const legacyRoute = new RegExp('^(?:' + patterns.join('|') + ')(?:[/?]|$)', 'i');
+  return Log.find({
+    ...buildLogQuery({ type: 'request', startDate: since }),
+    $or: [{ observedRoute: { $in: routes } }, { observedRoute: null, url: legacyRoute }]
+  }).select('timestamp method status latencyMs observedRoute url instance cacheHit upstreamAttempted')
+    .sort({ timestamp: -1, _id: -1 }).limit(limit).maxTimeMS(1200).lean();
+}
+
 async function getLogById(id) {
   return Log.findById(id).lean();
 }
@@ -64,5 +75,6 @@ module.exports = {
   buildLogQuery,
   recordLogEntry,
   listLogs,
+  recentGatewayRequests,
   getLogById
 };

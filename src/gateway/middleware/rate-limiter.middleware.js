@@ -25,8 +25,7 @@ function createRateLimiter({ serviceName }) {
       if (!result.allowed) {
         recordBlockedRequest({
           reason: 'rate_limit',
-          service: serviceName,
-          instance: req.get('x-api-server') || env.instanceName || 'gateway'
+          service: serviceName
         });
 
         return next(new AppError('Too Many Requests', 429, {

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react"
 import { Html } from "@react-three/drei"
 import { Color, InstancedMesh, Object3D } from "three"
 import { modelParts, type Part, type Shape } from "./modelGeometry"
-import { statusColors, statusOf, type GraphProps, type NodeId } from "./graph"
+import { statusColors, statusName, type GraphProps, type NodeId } from "./graph"
 
 function Geometry({ shape }: { shape: Shape }) {
   switch (shape) {
@@ -63,12 +63,12 @@ function Batch({ parts, select, hover }: ModelInteraction & { parts: Part[] }) {
   )
 }
 
-export function Models({ nodes, select, selected, source, labels, hovered, hover }:
+export function Models({ nodes, select, selected, labels, hovered, hover }:
   GraphProps & ModelInteraction & { hovered: NodeId | null }) {
   const groups = useMemo(() => {
     const batches = new Map<string, Part[]>()
     for (const node of nodes) {
-      for (const part of modelParts(node, source)) {
+      for (const part of modelParts(node)) {
         const key = part.shape + part.glow
         const batch = batches.get(key) ?? []
         batch.push(part)
@@ -76,7 +76,7 @@ export function Models({ nodes, select, selected, source, labels, hovered, hover
       }
     }
     return [...batches]
-  }, [nodes, source])
+  }, [nodes])
 
   return (
     <>
@@ -84,7 +84,7 @@ export function Models({ nodes, select, selected, source, labels, hovered, hover
       {nodes.map((node) => {
         const active = selected === node.id
         const over = hovered === node.id
-        const status = statusOf(node, source)
+        const status = node.status
         return (
           <group key={node.id} position={node.position}>
             {active && (
@@ -99,7 +99,7 @@ export function Models({ nodes, select, selected, source, labels, hovered, hover
                   className={"node-tag" + (active ? " chosen" : "")}
                   style={{ borderColor: node.color + "88" }}
                   aria-pressed={active}
-                  aria-label={`Inspect ${node.name}, ${status}`}
+                  aria-label={`Inspect ${node.name}, ${statusName(status)}`}
                   onPointerEnter={() => hover(node.id)}
                   onPointerLeave={() => hover(null)}
                   onPointerDown={(event) => event.stopPropagation()}
@@ -110,7 +110,7 @@ export function Models({ nodes, select, selected, source, labels, hovered, hover
                 >
                   <i style={{ background: statusColors[status] }} />
                   {node.name}
-                  {over && <small>{node.instance} · {status}</small>}
+                  {over && <small>{node.instance} · {statusName(status)}</small>}
                 </button>
               </Html>
             )}

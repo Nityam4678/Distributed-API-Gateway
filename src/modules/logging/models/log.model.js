@@ -70,6 +70,10 @@ const logSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    observedRoute: { type: String, default: null },
+    instance: { type: String, default: null },
+    cacheHit: { type: Boolean, default: null },
+    upstreamAttempted: { type: Boolean, default: null },
     meta: {
       type: mongoose.Schema.Types.Mixed,
       default: null

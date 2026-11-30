@@ -1,19 +1,18 @@
-const { observeRequest, getInstanceLabel } = require('../metrics');
+const { observeRequest } = require('../metrics');
+const { canonicalRoute } = require('../route-label');
 
 function monitoringMiddleware(req, res, next) {
   const startedAt = process.hrtime.bigint();
-  const instance = getInstanceLabel(req);
+  const route = canonicalRoute(req.originalUrl);
+  req.observedRoute = route;
 
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
-    const route = req.route?.path || req.baseUrl || req.originalUrl || 'unknown';
-
     observeRequest({
       method: req.method,
       route,
       statusCode: res.statusCode,
-      latencyMs: Number(durationMs.toFixed(3)),
-      instance
+      latencyMs: Number(durationMs.toFixed(3))
     });
   });
 

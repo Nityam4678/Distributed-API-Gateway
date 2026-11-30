@@ -1,5 +1,6 @@
 const client = require('prom-client');
-const os = require('os');
+const env = require('../../config/env');
+const { getRegisteredServices } = require('../../gateway/config/service-registry');
 
 client.collectDefaultMetrics({
   prefix: 'gateway_'
@@ -50,44 +51,56 @@ const processMemoryBytes = new client.Gauge({
 
 const processCpuPercent = new client.Gauge({
   name: 'gateway_process_cpu_percent',
-  help: 'Approximate process CPU usage percentage',
+  help: 'Process CPU use as a percentage of one logical CPU since the preceding sample',
   labelNames: ['instance']
 });
 
-function getInstanceLabel(req) {
-  return req?.get?.('x-api-server') || process.env.INSTANCE_NAME || 'gateway';
+const instance = env.instanceName;
+for (const service of getRegisteredServices()) {
+  if (service.rateLimited) blockedRequestsTotal.inc({ reason: 'rate_limit', service: service.name, instance }, 0);
+  for (const result of ['hit', 'miss']) cacheRequestsTotal.inc({ result, service: service.name, instance }, 0);
 }
+redisErrorsTotal.inc({ operation: 'client_error', instance }, 0);
+let previousCpu = process.cpuUsage();
+let previousTime = process.hrtime.bigint();
 
-function observeRequest({ method, route, statusCode, latencyMs, instance }) {
+function observeRequest({ method, route, statusCode, latencyMs }) {
   httpRequestsTotal.inc({ method, route, status_code: String(statusCode), instance });
   httpRequestLatencyMs.observe({ method, route, status_code: String(statusCode), instance }, latencyMs);
 }
 
-function recordBlockedRequest({ reason, service, instance }) {
+function recordBlockedRequest({ reason, service }) {
   blockedRequestsTotal.inc({ reason, service, instance });
 }
 
-function recordCacheEvent({ result, service, instance }) {
+function recordCacheEvent({ result, service }) {
   cacheRequestsTotal.inc({ result, service, instance });
 }
 
-function recordRedisOperation(operation, instance = process.env.INSTANCE_NAME || 'gateway') {
+function recordRedisOperation(operation) {
   redisOperationsTotal.inc({ operation, instance });
 }
 
-function recordRedisError(operation, instance = process.env.INSTANCE_NAME || 'gateway') {
+function recordRedisError(operation) {
   redisErrorsTotal.inc({ operation, instance });
 }
 
-function refreshProcessMetrics(instance = process.env.INSTANCE_NAME || 'gateway') {
+function refreshProcessMetrics() {
   const memoryUsage = process.memoryUsage();
   processMemoryBytes.set({ type: 'rss', instance }, memoryUsage.rss);
   processMemoryBytes.set({ type: 'heapTotal', instance }, memoryUsage.heapTotal);
   processMemoryBytes.set({ type: 'heapUsed', instance }, memoryUsage.heapUsed);
   processMemoryBytes.set({ type: 'external', instance }, memoryUsage.external);
 
-  const loadAverage = os.loadavg()[0] || 0;
-  processCpuPercent.set({ instance }, Number((loadAverage * 100).toFixed(2)));
+  const now = process.hrtime.bigint();
+  const elapsedMicroseconds = Number(now - previousTime) / 1000;
+  if (elapsedMicroseconds >= 1_000_000) {
+    const cpu = process.cpuUsage();
+    const used = cpu.user - previousCpu.user + cpu.system - previousCpu.system;
+    processCpuPercent.set({ instance }, 100 * used / elapsedMicroseconds);
+    previousCpu = cpu;
+    previousTime = now;
+  }
 }
 
 async function getMetrics() {
@@ -96,7 +109,6 @@ async function getMetrics() {
 }
 
 module.exports = {
-  getInstanceLabel,
   observeRequest,
   recordBlockedRequest,
   recordCacheEvent,

@@ -12,7 +12,7 @@ import {
   Settings2,
   ShieldCheck,
 } from "lucide-react"
-import { services } from "./services/demo"
+
 
 export const sections = [
   {
@@ -45,11 +45,6 @@ export const sections = [
 export const destinations = sections.flatMap((section) => section.items)
 export const searchEntries = [
   ...destinations,
-  ...services.map((service) => ({
-    slug: "microservices?service=" + service.name.toLowerCase(),
-    label: service.name + " service",
-    icon: Box,
-  })),
   { slug: "welcome", label: "Nexus home", icon: ListTree },
 ]
 export function pageUrl(slug: string) {

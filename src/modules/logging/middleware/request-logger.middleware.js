@@ -1,5 +1,7 @@
 const morgan = require('morgan');
 const logger = require('../../../config/logger');
+const env = require('../../../config/env');
+const { canonicalRoute } = require('../../monitoring/route-label');
 const { recordLogEntry } = require('../services/log.service');
 
 morgan.token('request-id', (req) => req.requestId || req.id || '-');
@@ -35,6 +37,10 @@ function buildRequestLogEntry(req, res) {
     requestId: req.requestId || req.id || null,
     route: req.route?.path || req.baseUrl || null,
     service: req.headers['x-gateway-service'] || null,
+    observedRoute: req.observedRoute,
+    instance: env.instanceName,
+    cacheHit: req.observedCacheHit === true,
+    upstreamAttempted: req.observedUpstreamAttempt === true,
     meta: {
       contentLength: res.getHeader('content-length') || null,
       userAgent: req.get('user-agent') || null
@@ -45,6 +51,9 @@ function buildRequestLogEntry(req, res) {
 function requestLoggerMiddleware(req, res, next) {
   req.requestStartedAt = process.hrtime.bigint();
   requestLogger(req, res, () => {});
+
+  req.observedRoute ??= canonicalRoute(req.originalUrl);
+  if (req.observedRoute === env.apiPrefix + '/observability') return next();
 
   res.on('finish', () => {
     const entry = buildRequestLogEntry(req, res);

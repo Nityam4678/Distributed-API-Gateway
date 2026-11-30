@@ -1,30 +1,77 @@
-export type Environment = "Production" | "Staging" | "Development"
 export type TimeRange = "1h" | "6h" | "24h"
 export type Tone = "cyan" | "violet" | "green" | "amber" | "red"
-export type Sample = { time: string; rate: number; latency: number; hit: number; error: number }
+export type Metric = number | null
+export type Status = "healthy" | "degraded" | "offline" | "undeployed" | "unknown"
+export type NodeId =
+  | "clients" | "nginx" | "gateway" | "api1" | "api2" | "redis" | "mongodb"
+  | "catalog" | "auth" | "users" | "orders" | "payments" | "prometheus" | "grafana"
+export type Edge = {
+  id: string
+  from: NodeId
+  to: NodeId
+  kind: "Ingress" | "Upstream" | "Storage" | "Monitoring"
+}
+export type Source = {
+  state: "available" | "no-samples" | "unavailable"
+  observedAt: string | null
+  partial?: boolean
+}
+export type Sample = { time: number; rate: Metric; p95: Metric; hit: Metric; error: Metric; blockedRate: Metric }
 export type RequestEntry = {
   id: string
   time: string
   method: string
   path: string
   status: number
-  duration: number
-  instance: string
-  message: string
+  duration: Metric
+  instance: NodeId | null
+  service: NodeId
+  cacheHit: boolean
+  upstreamAttempted: boolean
 }
 export type Service = {
-  name: string
+  id: NodeId
   prefix: string
-  port: number
-  jwt: boolean
-  limited: boolean
+  requiresAuth: boolean
+  rateLimited: boolean
   bundled: boolean
+  status: Status
 }
-export type Snapshot = {
-  samples: Sample[]
-  requests: RequestEntry[]
-  rate: number
-  p95: number
-  hit: number
-  error: number
+export type Metrics = Omit<Sample, "time"> & {
+  p50: Metric
+  p99: Metric
+  requests: Metric
+  blockedCount: Metric
+  cacheLookups: Metric
+  redisOperations: Metric
+  redisErrors: Metric
+}
+export type InstanceMetrics = {
+  id: NodeId
+  up: boolean | null
+  rate: Metric
+  requests: Metric
+  latency: Metric
+  cpu: Metric
+  memoryBytes: Metric
+  trafficShare: Metric
+}
+export type NodeStatus = { id: NodeId; instance: string; origin: "deployment" | "registry" | "external"; status: Status }
+export type TopologyNode = NodeStatus & { metrics: InstanceMetrics | null }
+export type Summary = { source: Source; range: TimeRange; metrics: Metrics; instances: InstanceMetrics[] }
+export type Series = { range: TimeRange; source: Source; points: Sample[]; step: number }
+export type BlockedService = { id: NodeId; count: Metric }
+export type ObservabilityEndpoints = {
+  overview: Summary
+  metrics: Summary
+  traffic: { source: Source; logSource: Source; events: RequestEntry[]; metrics: Partial<Metrics> | null }
+  services: { services: Service[]; observedAt: string }
+  topology: { nodes: TopologyNode[]; edges: Edge[]; source: Source; observedAt: string; profile: string }
+  health: { nodes: NodeStatus[]; observedAt: string; profile: string }
+  instances: { instances: TopologyNode[]; source: Source; observedAt: string }
+  cache: { source: Source; metrics: Pick<Metrics, "hit" | "cacheLookups" | "redisOperations" | "redisErrors">;
+    policy: { enabled: boolean; ttlSeconds: number; invalidation: boolean } }
+  "rate-limits": { source: Source; metrics: Pick<Metrics, "blockedCount" | "blockedRate">; blockedByService: BlockedService[];
+    policy: { enabled: boolean; algorithm: string; limit: number; windowMs: number } }
+  timeseries: Series
 }

@@ -312,7 +312,7 @@ Grafana is available on port `3001` with the default credentials `admin` / `admi
 - `gateway_cache_requests_total` records cache hits and misses.
 - `gateway_redis_operations_total` tracks Redis command usage.
 - `gateway_process_memory_bytes` exposes process memory usage.
-- `gateway_process_cpu_percent` exposes approximate process CPU usage.
+- `gateway_process_cpu_percent` measures process CPU time as a percentage of one logical CPU over the sampling interval.
 
 ### Configuration Notes
 

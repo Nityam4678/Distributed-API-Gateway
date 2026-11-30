@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "check": "node --check src/server.js && node --check src/app.js"
+    "check": "node --check src/server.js && node --check src/app.js",
+    "observability:token": "node src/modules/observability/issue-token.js",
+    "test:observability": "node --test test/observability.test.js"
   },
   "keywords": [
     "express",

@@ -78,7 +78,7 @@ export function Network({ links, selected, traffic, capacity }: NetworkProps) {
     const positions: number[] = []
     const ranges = curves.map((curve, index) => {
       const edge = links[index]
-      const dotted = byId[edge.to].origin === "Registry" || edge.kind === "Monitoring"
+      const dotted = edge.kind === "Monitoring"
       const start = positions.length
       const points = curve.getPoints(36)
       for (let step = 0; step < points.length - 1; step++) {

@@ -1,82 +1,49 @@
 import { useSearchParams } from "react-router-dom"
-import { Box, LockKeyhole, Network } from "lucide-react"
-import { Badge, Panel } from "../components/common"
+import { Box, LockKeyhole } from "lucide-react"
+import { Panel } from "../components/common"
 import { PageHead } from "../components/telemetry"
-import { services } from "../services/demo"
+import { DataState, HealthBadge } from "../components/observability"
+import { useObservability } from "../hooks/useObservability"
+import { byId } from "../scenes/infrastructure/graph"
 
 export default function Services() {
   const [params, setParams] = useSearchParams()
-  const current =
-    services.find((service) => service.name.toLowerCase() === params.get("service")) ?? services[0]
+  const query = useObservability("services")
+  const services = query.data?.services ?? []
+  const current = services.find((service) => service.id === params.get("service")) ?? services[0]
   return (
     <>
-      <PageHead
-        section="Infrastructure"
-        title="Microservices"
-        detail="Inspect registered upstreams and their gateway middleware policies."
-      />
-      <div className="wide-split">
-        <Panel title="Service registry" subtitle="Five configured upstream targets">
-          <div className="service-list">
-            {services.map((s) => (
-              <button
-                key={s.name}
-                onClick={() => setParams({ service: s.name.toLowerCase() })}
-                aria-pressed={s === current}
-              >
-                <span className={"instrument " + (s.bundled ? "cyan" : "violet")}>
-                  <Box size={19} />
-                </span>
-                <span>
-                  <strong>{s.name}</strong>
-                  <code>/api/v1{s.prefix}</code>
-                </span>
-                <Badge tone={s.bundled ? "green" : "violet"}>
-                  {s.bundled ? "Bundled" : "External"}
-                </Badge>
-              </button>
-            ))}
-          </div>
-        </Panel>
-        <Panel title={current.name + " service"} subtitle="Registry configuration">
-          <dl className="facts">
-            <div>
-              <dt>Upstream port</dt>
-              <dd>{current.port}</dd>
+      <PageHead section="Infrastructure" title="Microservices"
+        detail="Inspect registered upstreams, health checks, and gateway middleware policies." />
+      <DataState query={query} />
+      {current && (
+        <div className="wide-split">
+          <Panel title="Service registry">
+            <div className="service-list">
+              {services.map((service) => (
+                <button key={service.id} onClick={() => setParams({ service: service.id })} aria-pressed={service === current}>
+                  <span className="instrument cyan"><Box size={19} /></span>
+                  <span><strong>{byId[service.id].name}</strong><code>{service.prefix}</code></span>
+                  <HealthBadge status={service.status} />
+                </button>
+              ))}
             </div>
-            <div>
-              <dt>JWT</dt>
-              <dd>{current.jwt ? "Required" : "Public route"}</dd>
+          </Panel>
+          <Panel title={byId[current.id].name} subtitle="Registry configuration">
+            <dl className="facts">
+              <div><dt>Route</dt><dd>{current.prefix}</dd></div>
+              <div><dt>JWT</dt><dd>{current.requiresAuth ? "Required" : "Public route"}</dd></div>
+              <div><dt>Rate limited</dt><dd>{current.rateLimited ? "Yes" : "No"}</dd></div>
+              <div><dt>Deployment source</dt><dd>{current.bundled ? "Compose" : "External registry"}</dd></div>
+            </dl>
+            <div className="inspector">
+              <LockKeyhole size={18} />
+              <h3>Request pipeline</h3>
+              <p>{[current.requiresAuth && "JWT validation", current.rateLimited && "Rate limiter", "Cache", "Proxy"].filter(Boolean).join(" → ")}</p>
             </div>
-            <div>
-              <dt>Rate limited</dt>
-              <dd>{current.limited ? "Yes" : "No"}</dd>
-            </div>
-          </dl>
-          <div className="inspector">
-            <LockKeyhole size={18} />
-            <h3>Request pipeline</h3>
-            <p>
-              {[
-                current.jwt ? "JWT validation" : "",
-                current.limited ? "Rate limiter" : "",
-                "Cache",
-                "Proxy",
-              ]
-                .filter(Boolean)
-                .join(" → ")}
-            </p>
-          </div>
-          <div className="inspector">
-            <Network size={17} />
-            <p>
-              {current.bundled
-                ? "Catalog runs in the default Compose stack."
-                : "The registry points to an upstream supplied outside the default Compose stack."}
-            </p>
-          </div>
-        </Panel>
-      </div>
+          </Panel>
+        </div>
+      )}
     </>
   )
 }

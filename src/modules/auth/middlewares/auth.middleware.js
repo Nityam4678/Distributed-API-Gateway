@@ -2,32 +2,48 @@ const AppError = require('../../../common/errors/app-error');
 const { verifyAccessToken } = require('../../../common/security/jwt');
 const User = require('../models/user.model');
 
-async function authenticateAccessToken(req, res, next) {
+async function authenticate(req, next, monitoring) {
+  const header = req.get('authorization');
+  if (!header || !header.startsWith('Bearer ')) {
+    return next(new AppError('Authorization token is required', 401));
+  }
+
+  let decoded;
   try {
-    const header = req.get('authorization');
+    decoded = verifyAccessToken(header.slice(7).trim());
+  } catch {
+    return next(new AppError('Invalid or expired access token', 401));
+  }
+  if (monitoring && (decoded.type === 'refresh' || !/^[a-f\d]{24}$/i.test(decoded.sub || ''))) {
+    return next(new AppError('An access token is required', 401));
+  }
 
-    if (!header || !header.startsWith('Bearer ')) {
-      return next(new AppError('Authorization token is required', 401));
-    }
-
-    const token = header.slice(7).trim();
-    const decoded = verifyAccessToken(token);
+  try {
     const user = await User.findById(decoded.sub);
     if (!user || !user.isActive) {
       return next(new AppError('User not authorized', 401));
     }
-
     req.auth = {
       userId: user._id.toString(),
       role: user.role,
       email: user.email
     };
     req.user = user;
-
-    return next();
-  } catch (error) {
-    return next(new AppError('Invalid or expired access token', 401));
+  } catch {
+    return next(monitoring
+      ? new AppError('Monitoring authorization is unavailable', 503)
+      : new AppError('Invalid or expired access token', 401));
   }
+
+  return next();
+}
+
+function authenticateAccessToken(req, res, next) {
+  return authenticate(req, next, false);
+}
+
+function authenticateMonitoringToken(req, res, next) {
+  return authenticate(req, next, true);
 }
 
 function requireRole(...allowedRoles) {
@@ -40,7 +56,4 @@ function requireRole(...allowedRoles) {
   };
 }
 
-module.exports = {
-  authenticateAccessToken,
-  requireRole
-};
+module.exports = { authenticateAccessToken, authenticateMonitoringToken, requireRole };

@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { motion } from "framer-motion"
-import { Brand, MockTag } from "../components/common"
+import { Brand, Badge } from "../components/common"
 import { Button } from "../components/ui/button"
 import { TopologyDiagram } from "../scenes/TopologyDiagram"
 
@@ -68,7 +68,7 @@ export default function Landing() {
               <span>
                 <GitBranch size={15} /> Infrastructure topology
               </span>
-              <MockTag />
+              <Badge tone="violet">Architecture preview</Badge>
             </div>
             <div className="map-surface">
               <TopologyDiagram />

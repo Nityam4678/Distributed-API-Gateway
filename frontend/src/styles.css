@@ -1368,3 +1368,12 @@ button[aria-pressed="true"] {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+.telemetry-notice {
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: #b7c6d9;
+  font-size: 13px;
+}

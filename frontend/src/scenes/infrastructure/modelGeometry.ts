@@ -1,4 +1,4 @@
-import { statusOf, type ComponentNode, type NodeId, type Position, type Source } from "./graph"
+import { type ComponentNode, type NodeId, type Position } from "./graph"
 
 export type Shape = "box" | "drum" | "platform" | "orb" | "ring" | "crystal" | "cone"
 export type Part = {
@@ -14,10 +14,10 @@ export type Part = {
 const steel = "#394e67"
 const casing = "#233448"
 
-export function modelParts(node: ComponentNode, source: Source): Part[] {
+export function modelParts(node: ComponentNode): Part[] {
   const parts: Part[] = []
-  const status = statusOf(node, source)
-  const accent = status === "Unavailable" ? "#ff5969" : node.color
+  const status = node.status
+  const accent = status === "offline" ? "#ff5969" : node.color
 
   function part(
     shape: Shape, color: string,

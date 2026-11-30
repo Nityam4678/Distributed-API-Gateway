@@ -4,7 +4,7 @@ const env = require('../../config/env');
 
 async function buildHealthPayload() {
   const redisClient = getRedisClient();
-  const redisStatus = redisClient.isOpen ? 'up' : 'down';
+  const redisStatus = redisClient.isReady ? 'up' : 'down';
   const mongoStatus = mongoose.connection.readyState === 1 ? 'up' : 'down';
   const overallStatus = redisStatus === 'up' && mongoStatus === 'up' ? 'ok' : 'degraded';
 

@@ -1,8 +1,6 @@
 import { useId } from "react"
 import {
   Activity,
-  ArrowDownRight,
-  ArrowUpRight,
   Clock3,
   Database,
   ShieldCheck,
@@ -17,9 +15,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import type { Sample, Snapshot, Tone, TimeRange } from "../types/telemetry"
+import type { Sample, Metrics, Tone, TimeRange } from "../types/telemetry"
 import { useWorkspace } from "../stores/workspace"
-import { MockTag, Tip } from "./common"
+import { displayMetric } from "./observability"
 
 export function PageHead({
   title,
@@ -44,7 +42,6 @@ export function PageHead({
         <p>{detail}</p>
       </div>
       <div className="head-controls">
-        <MockTag />
         {range && (
           <label className="range-control">
             <Clock3 size={14} />
@@ -77,14 +74,17 @@ export function MetricCard({
   unit: string
   tone: Tone
   icon: LucideIcon
-  values: number[]
+  values: (number | null)[]
   note: string
 }) {
-  const min = Math.min(...values),
-    max = Math.max(...values)
-  const points = values
-    .map((v, i) => `${(i * 86) / (values.length - 1)},${28 - ((v - min) * 22) / (max - min || 1)}`)
-    .join(" ")
+  const available = values.filter((value): value is number => value !== null)
+  const min = Math.min(...available), max = Math.max(...available)
+  const points = values.map((value, index) => {
+    if (value === null) return ""
+    const x = (index * 86) / Math.max(1, values.length - 1)
+    const y = 28 - ((value - min) * 22) / (max - min || 1)
+    return (index > 0 && values[index - 1] !== null ? "L" : "M") + x + "," + y
+  }).join(" ")
   return (
     <article className={"metric " + tone}>
       <div className="metric-label">
@@ -100,8 +100,8 @@ export function MetricCard({
       <div className="metric-foot">
         <span>{note}</span>
         <svg aria-hidden="true" viewBox="0 0 88 31">
-          <polyline
-            points={points}
+          <path
+            d={points}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.65"
@@ -112,48 +112,21 @@ export function MetricCard({
     </article>
   )
 }
-export function MetricStrip({ data }: { data: Snapshot }) {
+export function MetricStrip({ metrics, samples }: { metrics?: Metrics; samples: Sample[] }) {
+  const cards = [
+    { field: "rate", label: "Request rate", unit: "req/s", tone: "cyan", icon: Activity, note: "Five-minute rate" },
+    { field: "p95", label: "P95 latency", unit: "ms", tone: "violet", icon: Clock3, note: "Five-minute histogram" },
+    { field: "hit", label: "Cache hit ratio", unit: "%", tone: "green", icon: Database, note: "Share of cache lookups" },
+    { field: "error", label: "Server error rate", unit: "%", tone: "amber", icon: ShieldCheck, note: "Share of HTTP 5xx responses" },
+  ] as const
   return (
     <div className="metric-grid">
-      <MetricCard
-        label="Request rate"
-        value={data.rate.toLocaleString("en-US")}
-        unit="req/s"
-        tone="cyan"
-        icon={Activity}
-        values={data.samples.map((s) => s.rate)}
-        note="Latest sample"
-      />
-      <MetricCard
-        label="P95 latency"
-        value={String(data.p95)}
-        unit="ms"
-        tone="violet"
-        icon={Clock3}
-        values={data.samples.map((s) => s.latency)}
-        note="Window percentile"
-      />
-      <MetricCard
-        label="Cache hit ratio"
-        value={String(data.hit)}
-        unit="%"
-        tone="green"
-        icon={Database}
-        values={data.samples.map((s) => s.hit)}
-        note="Redis responses"
-      />
-      <MetricCard
-        label="Error rate"
-        value={data.error.toFixed(2)}
-        unit="%"
-        tone="amber"
-        icon={ShieldCheck}
-        values={data.samples.map((s) => s.error)}
-        note="Failed responses"
-      />
+      {cards.map(({ field, ...card }) => <MetricCard key={field} {...card}
+        value={displayMetric(metrics?.[field], 2)} values={samples.map((sample) => sample[field])} />)}
     </div>
   )
 }
+
 export function SignalChart({
   samples,
   field = "rate",
@@ -162,13 +135,17 @@ export function SignalChart({
   field?: keyof Omit<Sample, "time">
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "") + field
-  const color = field === "latency" ? "#a78bfa" : field === "hit" ? "#34d6aa" : "#00d9ff"
-  const unit = field === "rate" ? "req/s" : field === "hit" ? "%" : "ms"
+  const color = field === "p95" ? "#a78bfa" : field === "hit" ? "#34d6aa" : "#00d9ff"
+  const unit = field === "p95" ? "ms" : field === "hit" || field === "error" ? "%" : "req/s"
+  const timeLabel = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  if (!samples.some((sample) => sample[field] !== null)) {
+    return <p className="telemetry-notice">No samples for this metric and time window.</p>
+  }
   return (
     <div
       className="chart"
       role="img"
-      aria-label={`Mock ${field} trend, ${samples[0].time} to ${samples[samples.length - 1].time}, latest ${samples[samples.length - 1][field]} ${unit}`}
+      aria-label={`${field} trend from ${timeLabel(samples[0].time)} to ${timeLabel(samples[samples.length - 1].time)}`}
     >
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={samples} margin={{ top: 12, right: 12, left: -22, bottom: 0 }}>
@@ -181,6 +158,7 @@ export function SignalChart({
           <CartesianGrid stroke="#243143" strokeDasharray="3 5" vertical={false} />
           <XAxis
             dataKey="time"
+            tickFormatter={timeLabel}
             interval="preserveStartEnd"
             minTickGap={30}
             tickMargin={9}
@@ -196,6 +174,7 @@ export function SignalChart({
             domain={["auto", "auto"]}
           />
           <Tooltip
+            labelFormatter={(time) => timeLabel(Number(time))}
             contentStyle={{
               background: "#111b2a",
               border: "1px solid #344155",
@@ -216,17 +195,5 @@ export function SignalChart({
         </AreaChart>
       </ResponsiveContainer>
     </div>
-  )
-}
-export function TrendSummary({ samples }: { samples: Sample[] }) {
-  const change = (samples[samples.length - 1].rate / samples[0].rate - 1) * 100
-  const Icon = change >= 0 ? ArrowUpRight : ArrowDownRight
-  return (
-    <Tip text="Change between the first and last mock samples">
-      <span className="delta">
-        <Icon size={13} />
-        {Math.abs(change).toFixed(1)}%
-      </span>
-    </Tip>
   )
 }

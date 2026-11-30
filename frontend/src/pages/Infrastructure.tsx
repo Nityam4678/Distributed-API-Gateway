@@ -1,18 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useReducedMotion } from "framer-motion"
 import {
-  Box, FlaskConical, GitBranch, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal,
+  Activity, Box, GitBranch, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal,
 } from "lucide-react"
 import { ErrorBoundary, Loading } from "../components/common"
 import { PageHead } from "../components/telemetry"
 import { InfrastructureMap } from "../scenes/infrastructure/InfrastructureMap"
 import { NodeInspector } from "../scenes/infrastructure/NodeInspector"
-import { demoEvents, eventColors, eventLabels, type EventKind } from "../scenes/infrastructure/events"
+import { trafficFeed, eventColors, eventLabels, type EventKind } from "../scenes/infrastructure/events"
 import {
-  components, edges, layers, statusColors, type NodeId, type Quality, type Source, type View,
+  byId, layers, statusColors, statusName, type NodeId, type Quality, type View,
 } from "../scenes/infrastructure/graph"
 import type { CameraCommand } from "../scenes/OrbitScene"
 import { useWorkspace } from "../stores/workspace"
+import { DataState } from "../components/observability"
+import { useObservability } from "../hooks/useObservability"
+import type { ObservabilityEndpoints } from "../types/telemetry"
 import "./infrastructure.css"
 
 const OrbitScene = lazy(() => import("../scenes/OrbitScene"))
@@ -31,11 +34,24 @@ function hasWebGL() {
 }
 
 export default function Infrastructure() {
+  const query = useObservability("topology")
+  return (
+    <>
+      <PageHead section="Infrastructure" title="3D infrastructure"
+        detail="Explore observed health, request paths, and service dependencies." range />
+      <DataState query={query} source={query.data?.source} />
+      {query.authorized && query.data && <LiveInfrastructure topology={query.data} />}
+    </>
+  )
+}
+
+function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["topology"] }) {
+  const components = useMemo(() => topology.nodes.map((node) => ({ ...byId[node.id], ...node })), [topology.nodes])
+  const edges = topology.edges
   const [selected, setSelected] = useState<NodeId | null>("gateway")
   const [orbit, setOrbit] = useState(() => hasWebGL())
   const [unavailable, setUnavailable] = useState(!orbit)
   const [command, setCommand] = useState<CameraCommand>({ view: "Perspective", focus: null })
-  const [source, setSource] = useState<Source>("demo")
   const [trafficEnabled, setTraffic] = useState(true)
   const [connections, setConnections] = useState(true)
   const [labels, setLabels] = useState(true)
@@ -47,16 +63,23 @@ export default function Infrastructure() {
   const setQuality = useWorkspace((s) => s.setGraphicsQuality)
   const preferredMotion = useWorkspace((s) => s.reducedMotion)
   const setMotion = useWorkspace((s) => s.setMotion)
-  const environment = useWorkspace((s) => s.environment)
   const systemMotion = useReducedMotion()
   const reducedMotion = preferredMotion || systemMotion === true
-  const demo = useMemo(() => demoEvents(), [])
-  const visibleNodes = useMemo(() => components.filter((node) => !hidden.has(node.id)), [hidden])
+  const visibleNodes = useMemo(() => components.filter((node) => !hidden.has(node.id)), [components, hidden])
   const visibleLinks = useMemo(
     () => connections ? edges.filter(({ from, to }) => !hidden.has(from) && !hidden.has(to)) : [],
-    [connections, hidden],
+    [connections, edges, hidden],
   )
-  const traffic = source === "demo" && trafficEnabled && !reducedMotion && visibleLinks.length > 0 ? demo : null
+  const canAnimate = orbit && trafficEnabled && !reducedMotion && visibleLinks.length > 0
+  const requestLogs = useObservability("traffic", canAnimate)
+  const feed = useMemo(trafficFeed, [])
+  const observedAt = requestLogs.data?.logSource.observedAt
+  const traffic = canAnimate && observedAt && !requestLogs.isError ? feed : null
+
+  useEffect(() => {
+    if (traffic && observedAt && requestLogs.data) feed.update(requestLogs.data.events, visibleLinks, observedAt)
+    else feed.clear()
+  }, [feed, observedAt, requestLogs.data, traffic, visibleLinks])
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === stage.current)
@@ -130,15 +153,13 @@ export default function Infrastructure() {
     }
   }
 
-  const graph = { nodes: visibleNodes, links: visibleLinks, selected, select, source, labels }
+  const graph = { nodes: visibleNodes, links: visibleLinks, selected, select, labels }
   const map = <InfrastructureMap {...graph} />
   const fallback = <MapFallback onShow={fallbackToMap}>{map}</MapFallback>
   const activeNode = components.find((node) => node.id === selected)
 
   return (
     <>
-      <PageHead section="Infrastructure" title="3D infrastructure"
-        detail="Explore the gateway’s traffic paths, deployment states, and service dependencies." />
       <div ref={stage} className={`nx-layout${expanded ? " nx-expanded" : ""}`}>
         <section className="panel nx-theater" aria-label="Topology viewer">
           <div className="nx-theater-head">
@@ -146,13 +167,7 @@ export default function Infrastructure() {
               <h2>Gateway topology</h2>
               <p>{visibleNodes.length} of {components.length} nodes <span>·</span> {visibleLinks.length} connections</p>
             </div>
-            <label className="nx-control nx-source">
-              Data
-              <select value={source} onChange={(e) => setSource(e.target.value as Source)}>
-                <option value="demo">Demo deployment</option>
-                <option value="configuration">Configuration only</option>
-              </select>
-            </label>
+            <small className="muted">Health checked {new Date(topology.observedAt).toLocaleTimeString()}</small>
           </div>
           <div className="nx-toolbar" aria-label="Topology controls">
             <div className="segmented" aria-label="Topology mode">
@@ -222,18 +237,18 @@ export default function Infrastructure() {
           </div>
           <div className="nx-traffic-bar">
             <div className="nx-traffic">
-              <FlaskConical size={14} />
-              <span>{source === "demo" ? (orbit ? "Demo request traffic" : "Demo request colors") : "Configuration snapshot"}</span>
-              {source === "demo" && orbit && (
+              <Activity size={14} />
+              <span>{requestLogs.isError || requestLogs.data?.logSource.state === "unavailable" ? "Request logs unavailable" : "Observed request paths"}</span>
+              {orbit && (
                 <button className="nx-icon-button" disabled={reducedMotion || visibleLinks.length === 0}
-                  aria-label={trafficEnabled ? "Pause demo traffic" : "Resume demo traffic"}
-                  title={trafficEnabled ? "Pause demo traffic" : "Resume demo traffic"}
+                  aria-label={trafficEnabled ? "Pause traffic animation" : "Resume traffic animation"}
+                  title={trafficEnabled ? "Pause traffic animation" : "Resume traffic animation"}
                   onClick={() => setTraffic((enabled) => !enabled)}>
                   {trafficEnabled ? <Pause size={13} /> : <Play size={13} />}
                 </button>
               )}
             </div>
-            {source === "demo" && (
+            {orbit && (
               <ul className="nx-event-legend" aria-label="Request colors">
                 {eventKinds.map((kind) => (
                   <li key={kind}><i style={{ background: eventColors[kind] }} />{eventLabels[kind]}</li>
@@ -243,12 +258,12 @@ export default function Infrastructure() {
           </div>
           <div className="nx-theater-foot">
             <span>{orbit ? "Drag to orbit · Scroll to zoom · Right-drag to pan" : "Select a component to inspect it"}</span>
-            <ul className="nx-state-legend" aria-label={source === "demo" ? "Demo deployment statuses" : "Configuration statuses"}>
-              {Object.entries(statusColors).map(([status, color]) => <li key={status}><i style={{ background: color }} />{status}</li>)}
+            <ul className="nx-state-legend" aria-label="Observed health states">
+              {Object.entries(statusColors).map(([status, color]) => <li key={status}><i style={{ background: color }} />{statusName(status as keyof typeof statusColors)}</li>)}
             </ul>
           </div>
         </section>
-        <NodeInspector node={activeNode} source={source} environment={environment} reducedMotion={reducedMotion} select={select}
+        <NodeInspector node={activeNode} nodes={components} links={edges} reducedMotion={reducedMotion} select={select}
           clear={() => setSelected(null)} />
       </div>
     </>

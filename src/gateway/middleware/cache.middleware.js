@@ -22,10 +22,10 @@ function createCacheMiddleware(service) {
       const cached = await getCachedResponse(context);
 
       if (cached.hit && cached.payload) {
+        req.observedCacheHit = true;
         recordCacheEvent({
           result: 'hit',
-          service: service.name,
-          instance: req.get('x-api-server') || env.instanceName || 'gateway'
+          service: service.name
         });
 
         res.setHeader('X-Cache', 'HIT');
@@ -44,8 +44,7 @@ function createCacheMiddleware(service) {
       req.cacheContext = context;
       recordCacheEvent({
         result: 'miss',
-        service: service.name,
-        instance: req.get('x-api-server') || env.instanceName || 'gateway'
+        service: service.name
       });
 
       res.setHeader('X-Cache', 'MISS');

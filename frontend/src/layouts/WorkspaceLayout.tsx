@@ -1,27 +1,23 @@
 import { Suspense, useEffect, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import {
-  Activity,
   Bell,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleUserRound,
   Command,
-  FlaskConical,
   Home,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Server,
   Settings2,
 } from "lucide-react"
 import { Brand, Dialog, EmptyState, ErrorBoundary, Loading } from "../components/common"
 import { destinations, pageUrl, searchEntries, sections } from "../navigation"
-import { environments } from "../services/demo"
 import { useWorkspace } from "../stores/workspace"
-import type { Environment } from "../types/telemetry"
+import { useObservability } from "../hooks/useObservability"
+import { DataState, HealthBadge } from "../components/observability"
 
 function Navigation({ close }: { close?: () => void }) {
   return (
@@ -53,6 +49,7 @@ export default function WorkspaceLayout() {
   const state = useWorkspace()
   const [popup, setPopup] = useState<"search" | "notifications" | "profile" | "menu" | null>(null)
   const [term, setTerm] = useState("")
+  const health = useObservability("health", popup === "notifications")
   const page = destinations.find((d) => pageUrl(d.slug) === pathname)?.label || "Workspace"
   const close = () => setPopup(null)
   useEffect(() => {
@@ -120,19 +117,6 @@ export default function WorkspaceLayout() {
               <span>Search workspace</span>
               <kbd>Ctrl K</kbd>
             </button>
-            <label className="env-select">
-              <span className="dot green" />
-              <select
-                aria-label="Demo environment"
-                value={state.environment}
-                onChange={(e) => state.setEnvironment(e.target.value as Environment)}
-              >
-                {environments.map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-              <ChevronDown size={13} />
-            </label>
             <button
               className="icon-btn notify"
               aria-label="Notifications"
@@ -164,10 +148,10 @@ export default function WorkspaceLayout() {
         </main>
         <footer className="workspace-footer">
           <span>
-            <span className="dot green" /> Demo system operational
+            {health.authorized ? "Monitoring session connected" : "Monitoring session disconnected"}
           </span>
           <span>
-            Nexus Console <b>/</b> Phase 01
+            Nexus Console
           </span>
         </footer>
       </div>
@@ -215,23 +199,12 @@ export default function WorkspaceLayout() {
       )}
       {popup === "notifications" && (
         <Dialog title="Notification center" close={close}>
-          <div className="modal-meta">
-            <FlaskConical size={15} /> Demo notifications
-          </div>
-          <div className="event">
-            <Activity />
-            <div>
-              <b>Gateway sample loaded</b>
-              <p>The demo traffic window is ready to inspect.</p>
-            </div>
-          </div>
-          <div className="event">
-            <Server />
-            <div>
-              <b>Registry snapshot available</b>
-              <p>Five upstream routes are configured.</p>
-            </div>
-          </div>
+          <DataState query={health} />
+          {health.data?.nodes.filter(({ status }) => status === "offline" || status === "degraded").map((node) => (
+            <div className="event" key={node.id}><b>{node.instance}</b><HealthBadge status={node.status} /></div>
+          ))}
+          {health.data && !health.data.nodes.some(({ status }) => status === "offline" || status === "degraded") &&
+            <p>No offline or degraded components were reported.</p>}
           <button
             className="btn btn-secondary"
             disabled={state.notificationsRead}
