@@ -15,6 +15,8 @@ import type { CameraCommand } from "../scenes/OrbitScene"
 import { useWorkspace } from "../stores/workspace"
 import { DataState } from "../components/observability"
 import { useObservability } from "../hooks/useObservability"
+import { useLiveTelemetry } from "../hooks/useLiveTelemetry"
+import { LiveTelemetryPanel, StreamIndicator } from "../components/liveTelemetry"
 import type { ObservabilityEndpoints } from "../types/telemetry"
 import "./infrastructure.css"
 
@@ -71,15 +73,12 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
     [connections, edges, hidden],
   )
   const canAnimate = orbit && trafficEnabled && !reducedMotion && visibleLinks.length > 0
-  const requestLogs = useObservability("traffic", canAnimate)
   const feed = useMemo(trafficFeed, [])
-  const observedAt = requestLogs.data?.logSource.observedAt
-  const traffic = canAnimate && observedAt && !requestLogs.isError ? feed : null
-
-  useEffect(() => {
-    if (traffic && observedAt && requestLogs.data) feed.update(requestLogs.data.events, visibleLinks, observedAt)
-    else feed.clear()
-  }, [feed, observedAt, requestLogs.data, traffic, visibleLinks])
+  const visible = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes])
+  const live = useLiveTelemetry((events) => {
+    if (canAnimate) feed.update(events, visible)
+  })
+  const traffic = canAnimate && !live.paused && live.stream === "live" ? feed : null
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === stage.current)
@@ -238,7 +237,7 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
           <div className="nx-traffic-bar">
             <div className="nx-traffic">
               <Activity size={14} />
-              <span>{requestLogs.isError || requestLogs.data?.logSource.state === "unavailable" ? "Request logs unavailable" : "Observed request paths"}</span>
+              <StreamIndicator state={live.stream} />
               {orbit && (
                 <button className="nx-icon-button" disabled={reducedMotion || visibleLinks.length === 0}
                   aria-label={trafficEnabled ? "Pause traffic animation" : "Resume traffic animation"}
@@ -266,6 +265,7 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
         <NodeInspector node={activeNode} nodes={components} links={edges} reducedMotion={reducedMotion} select={select}
           clear={() => setSelected(null)} />
       </div>
+      <LiveTelemetryPanel feed={live} />
     </>
   )
 }

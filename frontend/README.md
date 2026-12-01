@@ -19,3 +19,17 @@ The 3D scene receives nodes, edges, and health from the backend. It animates kno
 The performance page displays existing historical k6 reports. The public landing diagram and local demo profiles are independent of the authenticated monitoring session.
 
 Run `npm run test:observability` from the repository root for the Phase 3 HTTP integration tests. They use signed JWTs and the Express stack with controlled MongoDB, Prometheus, and health responses.
+
+## Phase 4 live telemetry
+
+Nginx hands WebSocket upgrades on `/telemetry/socket.io/` to the dedicated `telemetry` service. The Compose stack starts it alongside `gateway`, `api1`, and `api2`. Start locally with `docker compose up -d --build`. Use the existing gateway administrator token in **Settings → Monitoring access**, then open **Live requests** or **3D Infrastructure**. For a local Vite frontend against Compose, set `GATEWAY_PROXY_TARGET=http://127.0.0.1`. The Vite WebSocket proxy already targets the local Nginx port. For a standalone relay, use `npm run start:telemetry` in the repository root and point `TELEMETRY_PROXY_TARGET` at its port, 3100 by default.
+
+Set `TELEMETRY_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins. The token travels in the Socket.IO authentication packet. Admin permissions are checked on connect and periodically thereafter, and access expires with the token. Include the telemetry WebSocket path when configuring a same-origin HTTPS proxy. Keep the Redis telemetry server private. `TELEMETRY_REDIS_URL` can select a separate Redis deployment.
+
+Gateway events use a server-generated request UUID per execution and a sequence number within that execution. These IDs leave the existing HTTP request ID unchanged. Request traffic on registered routes is sampled as a whole, with `TELEMETRY_SAMPLE_RATE` between 0 and 1. The default Compose rate is 1. Set `TELEMETRY_ENABLED=false` to disable gateway publishers. A hit animates the observed Redis result to the gateway. Rejections pulse at the gateway stage. Downstream paths come from proxy hooks. Nginx retries may show separate gateway executions for the same client request.
+
+Redis Pub/Sub provides best-effort delivery. The publisher holds at most 2,048 events per gateway and sends batches of up to 64. The relay retains up to 512 recent events for two minutes and can send up to 64 on subscription or reconnect. Earlier batches, downtime, dropped events and relay restarts can leave gaps. Live clients deduplicate by event ID, and the inspection panel orders captured stages by sequence. Gateway drops and sampled-out requests are exposed as `gateway_telemetry_dropped_events_total` and `gateway_telemetry_sampled_out_requests_total`. The feed displays relay delivery drops separately.
+
+To verify in a local Compose test stack, generate several requests through Nginx and check for `gateway`, `api1`, and `api2` in the live feed. Request `/catalog` twice with the same fresh query to see a miss followed by a hit. Repeat requests with the same limiter identity beyond the configured limit to see a block. Stop the Catalog test container to see a proxy failure, then restart it. Stop only `telemetry` and check that `/catalog` still serves requests. The WebSocket feed reconnects when the relay returns.
+
+Run `npm run test:telemetry` from the repository root after installing root and frontend dependencies. The tests use real HTTP and Socket.IO sessions with controlled Redis publishing, health and admin data.

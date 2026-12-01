@@ -1377,3 +1377,15 @@ button[aria-pressed="true"] {
   color: #b7c6d9;
   font-size: 13px;
 }
+
+.live-events-table {
+  max-height: 440px;
+  overflow: auto;
+}
+
+.live-lifecycle {
+  list-style: none;
+  max-height: 48vh;
+  overflow: auto;
+  padding: 0;
+}

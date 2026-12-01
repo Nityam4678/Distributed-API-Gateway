@@ -1,8 +1,9 @@
-const { createProxyMiddleware, responseInterceptor, fixRequestBody } = require('http-proxy-middleware');
+const { createProxyMiddleware, responseInterceptor, fixRequestBody, errorResponsePlugin } = require('http-proxy-middleware');
 const env = require('../../config/env');
 const logger = require('../../config/logger');
 const { buildSuccessResponse, buildErrorResponse } = require('../../common/http/api-response');
 const { setCachedResponse, invalidateCache } = require('../cache');
+const { event, markStage, proxyResponse } = require('../../modules/telemetry/request');
 
 const UPSTREAM_BODY_LOG_LIMIT = 4096;
 
@@ -57,8 +58,14 @@ function createGatewayProxy(service) {
     ws: true,
     xfwd: true,
     selfHandleResponse: true,
+    // Keep the default proxy error response after observing the failure.
+    plugins: [errorResponsePlugin],
     on: {
+      error(error, req) {
+        event(req, 'proxy.failed', 'proxy');
+      },
       proxyReq(proxyReq, req) {
+        event(req, 'proxy.started', 'proxy', { destinationNode: service.name });
         proxyReq.setHeader('x-request-id', req.requestId || req.id);
         proxyReq.setHeader('x-gateway-service', service.name);
 
@@ -73,6 +80,7 @@ function createGatewayProxy(service) {
       proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
         const targetUrl = resolveTargetUrl(service, req);
         const upstreamStatusCode = proxyRes.statusCode || 200;
+        proxyResponse(req, service.name, upstreamStatusCode);
         const upstreamBodyForLog = formatUpstreamBodyForLog(responseBuffer);
         const contentType = String(proxyRes.headers['content-type'] || '');
         const requestId = req.requestId || req.id;
@@ -216,6 +224,7 @@ function createGatewayProxy(service) {
   });
 
   return (req, res, next) => {
+    markStage(req, 'proxy');
     req.observedUpstreamAttempt = true;
     return proxy(req, res, next);
   };

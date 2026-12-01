@@ -506,3 +506,5 @@ Protected routes validate the access token locally before the request is proxied
 - JWT support is included through shared utilities and environment configuration so later auth phases can plug in cleanly.
 - The structure is intentionally modular so new microservices or bounded contexts can be added under `src/modules/` without changing the bootstrapping pattern.
 - The logging module uses Winston for application transports and Morgan for HTTP request capture.
+
+Phase 4 live request telemetry uses Redis Pub/Sub and a dedicated Socket.IO relay. See [Nexus setup and verification](frontend/README.md#phase-4-live-telemetry).

@@ -2,6 +2,7 @@ const env = require('../../config/env');
 const logger = require('../../config/logger');
 const { getCachedResponse } = require('../cache');
 const { recordCacheEvent } = require('../../modules/monitoring');
+const { event, markStage, redisResult } = require('../../modules/telemetry/request');
 
 function createCacheMiddleware(service) {
   return async function cacheMiddleware(req, res, next) { 
@@ -9,6 +10,7 @@ function createCacheMiddleware(service) {
       return next();
     }
 
+    markStage(req, 'cache');
     const userId = req.gatewayAuth?.subject || req.auth?.userId || req.ip || 'anonymous';
     const context = {
       serviceName: service.name,
@@ -22,6 +24,7 @@ function createCacheMiddleware(service) {
       const cached = await getCachedResponse(context);
 
       if (cached.hit && cached.payload) {
+        redisResult(req, 'cache.hit', cached.payload.statusCode);
         req.observedCacheHit = true;
         recordCacheEvent({
           result: 'hit',
@@ -41,6 +44,8 @@ function createCacheMiddleware(service) {
         return res.status(cached.payload.statusCode).json(cached.payload.body);
       }
 
+      if (cached.available === false) event(req, 'cache.error', 'cache');
+      else redisResult(req, 'cache.miss');
       req.cacheContext = context;
       recordCacheEvent({
         result: 'miss',
@@ -52,6 +57,7 @@ function createCacheMiddleware(service) {
 
       return next();
     } catch (error) {
+      event(req, 'cache.error', 'cache');
       logger.error({ err: error, service: service.name, requestId: req.requestId }, 'Cache middleware failed');
       return next();
     }

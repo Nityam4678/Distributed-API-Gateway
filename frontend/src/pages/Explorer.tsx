@@ -5,9 +5,26 @@ import { PageHead } from "../components/telemetry"
 import { DataState, displayMetric } from "../components/observability"
 import { Button } from "../components/ui/button"
 import { useObservability } from "../hooks/useObservability"
+import { useLiveTelemetry } from "../hooks/useLiveTelemetry"
+import { LiveTelemetryPanel } from "../components/liveTelemetry"
 import type { RequestEntry } from "../types/telemetry"
 
 export default function Explorer({ logs = false }: { logs?: boolean }) {
+  return logs ? <RequestHistory /> : <LiveRequests />
+}
+
+function LiveRequests() {
+  const feed = useLiveTelemetry()
+  return (
+    <>
+      <PageHead section="Operations" title="Live request explorer"
+        detail="Inspect request lifecycles observed across gateway instances." />
+      <LiveTelemetryPanel feed={feed} />
+    </>
+  )
+}
+
+function RequestHistory() {
   const query = useObservability("traffic")
   const [term, setTerm] = useState("")
   const [status, setStatus] = useState("all")
@@ -21,11 +38,11 @@ export default function Explorer({ logs = false }: { logs?: boolean }) {
   const visible = query.authorized && (query.data?.logSource.state === "available" || paused !== null)
   return (
     <>
-      <PageHead section="Operations" title={logs ? "Logs explorer" : "Live request explorer"}
+      <PageHead section="Operations" title="Logs explorer"
         detail="Inspect gateway requests by route, instance, status, or log ID." range />
       <DataState query={query} source={query.data?.logSource} />
       {visible && (
-        <Panel title={logs ? "Gateway logs" : "Recent requests"} subtitle={paused ? "Display paused" : "Most recent captured requests"}
+        <Panel title="Gateway logs" subtitle={paused ? "Display paused" : "Most recent captured requests"}
           action={<Button onClick={() => setPaused(paused ? null : events)}>
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </Button>}>
@@ -43,14 +60,14 @@ export default function Explorer({ logs = false }: { logs?: boolean }) {
           {rows.length ? <div className="table-scroll">
             <table>
               <thead><tr><th>Time</th><th>Route</th><th>Status</th><th>Instance</th>
-                <th>{logs ? "Log ID" : "Duration"}</th><th aria-label="Details" /></tr></thead>
+                <th>Log ID</th><th aria-label="Details" /></tr></thead>
               <tbody>{rows.map((entry) => (
                 <tr key={entry.id}>
                   <td className="mono">{new Date(entry.time).toLocaleTimeString()}</td>
                   <td><span className="method">{entry.method}</span> <code>{entry.path}</code></td>
                   <td><Badge tone={entry.status < 400 ? "green" : entry.status < 500 ? "amber" : "red"}>{entry.status}</Badge></td>
                   <td className="mono">{entry.instance ?? "Unknown"}</td>
-                  <td className="mono">{logs ? entry.id : displayMetric(entry.duration) + " ms"}</td>
+                  <td className="mono">{entry.id}</td>
                   <td><button className="icon-btn" aria-label={"Inspect " + entry.id} onClick={() => setDetail(entry)}>
                     <ChevronRight size={15} />
                   </button></td>

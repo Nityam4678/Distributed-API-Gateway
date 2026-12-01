@@ -1,12 +1,15 @@
 const { observeRequest } = require('../metrics');
 const { canonicalRoute } = require('../route-label');
+const { markMonitored, finishRequest } = require('../../telemetry/request');
 
 function monitoringMiddleware(req, res, next) {
   const startedAt = process.hrtime.bigint();
   const route = canonicalRoute(req.originalUrl);
   req.observedRoute = route;
+  markMonitored(req);
 
   res.on('finish', () => {
+    finishRequest(req, res);
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
     observeRequest({
       method: req.method,

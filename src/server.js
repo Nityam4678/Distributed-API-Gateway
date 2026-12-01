@@ -3,6 +3,7 @@ const env = require('./config/env');
 const logger = require('./config/logger');
 const { connectMongo, disconnectMongo } = require('./config/mongo');
 const { connectRedis, disconnectRedis } = require('./config/redis');
+const { startPublisher, stopPublisher } = require('./modules/telemetry/publisher');
 
 let server;
 
@@ -14,6 +15,7 @@ async function shutdown(signal) {
   }
 
   await Promise.allSettled([
+    stopPublisher(),
     disconnectRedis(),
     disconnectMongo()
   ]);
@@ -29,6 +31,7 @@ async function start() {
     ]);
 
     server = app.listen(env.port, () => {
+      startPublisher();
       logger.info({ port: env.port, env: env.nodeEnv }, 'Server started');
     });
   } catch (error) {

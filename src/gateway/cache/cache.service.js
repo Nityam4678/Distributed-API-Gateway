@@ -12,7 +12,7 @@ async function getCachedResponse(context) {
   const cacheKey = buildCacheKey(context);
 
   if (!env.cacheEnabled || !redisClient.isOpen) {
-    return { hit: false, cacheKey, payload: null };
+    return { hit: false, cacheKey, payload: null, available: false };
   }
 
   recordRedisOperation('hgetall');

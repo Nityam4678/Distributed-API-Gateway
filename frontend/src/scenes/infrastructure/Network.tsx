@@ -42,13 +42,21 @@ function Packets({ links, curves, capacity, source }: PacketsProps) {
     const now = performance.now()
     let used = 0
     for (const packet of pool.slots) {
-      if (packet.edgeIndex < 0) continue
-      const progress = (now - packet.start) / 1080
+      if (!packet.node && packet.edgeIndex < 0) continue
+      const progress = (now - packet.start) / (packet.node ? 550 : 1080)
       if (progress >= 1) {
         packet.edgeIndex = -1
+        packet.node = null
         continue
       }
-      curves[packet.edgeIndex].getPoint(packet.reverse ? 1 - progress : progress, transform.position)
+      if (packet.node) {
+        transform.position.set(...byId[packet.node].position)
+        transform.position.y = 1.3 + progress * .5
+        transform.scale.setScalar(1 + (1 - progress) * 2.8)
+      } else {
+        curves[packet.edgeIndex].getPoint(packet.reverse ? 1 - progress : progress, transform.position)
+        transform.scale.setScalar(1)
+      }
       transform.updateMatrix()
       target.setMatrixAt(used, transform.matrix)
       target.setColorAt(used, color.set(eventColors[packet.kind]).multiplyScalar(2.5))

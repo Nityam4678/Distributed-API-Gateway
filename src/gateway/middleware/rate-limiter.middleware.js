@@ -2,6 +2,7 @@ const AppError = require('../../common/errors/app-error');
 const env = require('../../config/env');
 const { evaluateRateLimit } = require('../rate-limit');
 const { recordBlockedRequest } = require('../../modules/monitoring');
+const { event, markStage } = require('../../modules/telemetry/request');
 
 function resolveRateLimitIdentity(req) {
   return req.get('x-load-test-id') || req.get('x-virtual-user-id') || req.gatewayAuth?.subject || req.ip || 'anonymous';
@@ -13,6 +14,7 @@ function createRateLimiter({ serviceName }) {
       return next();
     }
 
+    markStage(req, 'rate_limit');
     const identity = resolveRateLimitIdentity(req);
 
     try {
@@ -23,6 +25,7 @@ function createRateLimiter({ serviceName }) {
       res.setHeader('Retry-After', String(result.retryAfter));
 
       if (!result.allowed) {
+        event(req, 'rate_limit.blocked', 'rate_limit', { statusCode: 429 });
         recordBlockedRequest({
           reason: 'rate_limit',
           service: serviceName
@@ -35,6 +38,7 @@ function createRateLimiter({ serviceName }) {
         }));
       }
 
+      event(req, 'rate_limit.allowed', 'rate_limit');
       return next();
     } catch (error) {
       return next(new AppError('Rate limiter unavailable', 503, {

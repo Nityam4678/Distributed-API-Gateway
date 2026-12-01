@@ -1,11 +1,14 @@
 const AppError = require('../../common/errors/app-error');
 const { verifyAccessToken } = require('../../common/security/jwt');
+const { event, markStage } = require('../../modules/telemetry/request');
 
 function validateGatewayJwt(req, res, next) {
+  markStage(req, 'auth');
   try {
     const header = req.get('authorization');
 
     if (!header || !header.startsWith('Bearer ')) {
+      event(req, 'auth.failed', 'auth', { statusCode: 401 });
       return next(new AppError('Authorization token is required', 401));
     }
 
@@ -19,8 +22,10 @@ function validateGatewayJwt(req, res, next) {
       token
     };
 
+    event(req, 'auth.success', 'auth');
     return next();
   } catch (error) {
+    event(req, 'auth.failed', 'auth', { statusCode: 401 });
     return next(new AppError('Invalid or expired access token', 401));
   }
 }

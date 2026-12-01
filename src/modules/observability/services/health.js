@@ -30,10 +30,10 @@ function dependencyStatus(gateways, dependency) {
   return readings.every((status) => status === 'up') ? 'healthy' : 'degraded';
 }
 
-const getHealth = cached(async () => {
+const getHealth = cached(async (remote) => {
   const [gateways, storage, services] = await Promise.all([
     Promise.all(gatewayTargets.map(async ({ instance, target, id }) => {
-      if (instance === env.instanceName) {
+      if (!remote && instance === env.instanceName) {
         try {
           const data = await buildHealthPayload();
           return { id, status: data.status === 'ok' ? 'healthy' : 'degraded', dependencies: data.dependencies };

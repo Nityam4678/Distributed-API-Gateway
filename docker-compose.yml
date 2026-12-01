@@ -11,6 +11,9 @@ services:
       PORT: 3000
       API_PREFIX: /api/v1
       OBSERVABILITY_PROFILE: compose
+      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
+      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
+      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
       PROMETHEUS_URL: http://prometheus:9090
       CORS_ORIGIN: http://localhost
       LOG_LEVEL: info
@@ -58,6 +61,9 @@ services:
       PORT: 3000
       API_PREFIX: /api/v1
       OBSERVABILITY_PROFILE: compose
+      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
+      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
+      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
       PROMETHEUS_URL: http://prometheus:9090
       CORS_ORIGIN: http://localhost
       LOG_LEVEL: info
@@ -91,6 +97,9 @@ services:
       PORT: 3000
       API_PREFIX: /api/v1
       OBSERVABILITY_PROFILE: compose
+      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
+      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
+      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
       PROMETHEUS_URL: http://prometheus:9090
       CORS_ORIGIN: http://localhost
       LOG_LEVEL: info
@@ -133,6 +142,42 @@ services:
       start_period: 20s
     networks:
       - backend
+
+  telemetry:
+    build:
+      context: .
+    image: distributed-api-gateway:latest
+    command: ["node", "src/telemetry-server.js"]
+    environment:
+      NODE_ENV: production
+      INSTANCE_NAME: telemetry
+      OBSERVABILITY_PROFILE: compose
+      TELEMETRY_PORT: 3100
+      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
+      TELEMETRY_ALLOWED_ORIGINS: "${TELEMETRY_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:5173,http://127.0.0.1:5173}"
+      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth-service:4001
+      USER_SERVICE_URL: http://user-service:4002
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      ORDER_SERVICE_URL: http://order-service:4004
+      PAYMENT_SERVICE_URL: http://payment-service:4005
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "3100"
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
 
   nginx:
     image: nginx:1.27-alpine
