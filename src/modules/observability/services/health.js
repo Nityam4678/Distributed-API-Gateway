@@ -3,6 +3,8 @@ const { cached } = require('../utilities/cache');
 const { compose, gatewayTargets, knownServices, nodes, edges, probes } = require('../utilities/deployment');
 const env = require('../../../config/env');
 
+const gatewayStatus = { ok: 'healthy', degraded: 'degraded', offline: 'offline' };
+
 async function probe(url, readJson = false) {
   if (!url) return { status: 'undeployed' };
   try {
@@ -10,8 +12,8 @@ async function probe(url, readJson = false) {
       headers: { Accept: 'application/json' } });
     if (readJson && (response.ok || response.status === 503)) {
       const { data } = await response.json().catch(() => ({}));
-      if (data?.status === 'ok' || data?.status === 'degraded') {
-        return { status: data.status === 'ok' ? 'healthy' : 'degraded', dependencies: data.dependencies };
+      if (data && Object.hasOwn(gatewayStatus, data.status)) {
+        return { status: gatewayStatus[data.status], dependencies: data.dependencies };
       }
       return { status: 'unknown' };
     }
@@ -36,7 +38,7 @@ const getHealth = cached(async (remote) => {
       if (!remote && instance === env.instanceName) {
         try {
           const data = await buildHealthPayload();
-          return { id, status: data.status === 'ok' ? 'healthy' : 'degraded', dependencies: data.dependencies };
+          return { id, status: gatewayStatus[data.status] || 'unknown', dependencies: data.dependencies };
         } catch {
           return { id, status: 'unknown' };
         }

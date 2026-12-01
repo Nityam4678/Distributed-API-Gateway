@@ -1,0 +1,54 @@
+services:
+  gateway:
+    environment: &chaos_access
+      NEXUS_CHAOS_LOCAL: "true"
+      NEXUS_CHAOS_KEY: ${NEXUS_CHAOS_KEY:?Set a dedicated random chaos coordinator key}
+      NEXUS_CHAOS_MONGO: ${NEXUS_CHAOS_MONGO:-false}
+    networks: [backend, chaos_private]
+    volumes: [chaos_state:/chaos:ro]
+
+  api1:
+    environment: *chaos_access
+    networks: [backend, chaos_private]
+    volumes: [chaos_state:/chaos:ro]
+
+  api2:
+    environment: *chaos_access
+    networks: [backend, chaos_private]
+    volumes: [chaos_state:/chaos:ro]
+
+  catalog-service:
+    environment: *chaos_access
+    networks: [backend, chaos_private]
+    volumes: [chaos_state:/chaos:ro]
+
+  nginx:
+    ports: !override ["127.0.0.1:80:80"]
+    networks: [frontend, backend, chaos_private]
+
+  chaos-lab:
+    build:
+      context: .
+    image: distributed-api-gateway:latest
+    command: ["node", "src/modules/chaos/worker.js"]
+    environment: *chaos_access
+    depends_on:
+      nginx:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 6s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    volumes: [chaos_state:/chaos]
+    networks: [chaos_private]
+
+networks:
+  chaos_private:
+    internal: true
+
+volumes:
+  chaos_state:

@@ -4,8 +4,10 @@ const logger = require('./config/logger');
 const { connectMongo, disconnectMongo } = require('./config/mongo');
 const { connectRedis, disconnectRedis } = require('./config/redis');
 const { startPublisher, stopPublisher } = require('./modules/telemetry/publisher');
+const { startFaultReaders } = require('./modules/chaos/dependencies');
 
 let server;
+let stopFaultReaders;
 
 async function shutdown(signal) {
   logger.info({ signal }, 'Shutdown signal received');
@@ -19,12 +21,14 @@ async function shutdown(signal) {
     disconnectRedis(),
     disconnectMongo()
   ]);
+  stopFaultReaders?.();
 
   process.exit(0);
 }
 
 async function start() {
   try {
+    stopFaultReaders = await startFaultReaders();
     await Promise.all([
       connectMongo(),
       connectRedis()

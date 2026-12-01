@@ -84,7 +84,8 @@ export function InfrastructureMap({ nodes, links, selected, select, labels }: Gr
             >
               <title>{`${node.name} · ${node.instance} · ${statusName(status)}`}</title>
               <rect className="nx-graph-card" x="-65" y="-26" width="130" height="52" rx="9"
-                fill={active ? "#143044" : "#101c2d"} stroke={node.color} strokeOpacity={active ? 1 : .44} />
+                fill={node.alternative ? "#103332" : active ? "#143044" : "#101c2d"}
+                stroke={node.alternative ? statusColors.healthy : node.color} strokeOpacity={active || node.alternative ? 1 : .44} />
               <rect x="-65" y="-11" width="3" height="22" rx="1.5" fill={node.color} />
               {labels && <text x="-51" y="-3" className="nx-graph-title">{node.name}</text>}
               <circle cx="-48" cy={labels ? 12 : 0} r="3" fill={statusColors[status]} />

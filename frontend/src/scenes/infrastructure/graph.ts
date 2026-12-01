@@ -7,7 +7,7 @@ export type Quality = "Economy" | "Balanced" | "High"
 export type View = "Perspective" | "Isometric" | "Top"
 export type Position = [number, number, number]
 type Model = { name: string; layer: Layer; color: string; position: Position; description: string }
-export type ComponentNode = Model & TopologyNode
+export type ComponentNode = Model & TopologyNode & { alternative?: boolean }
 
 function model(name: string, layer: Layer, color: string, x: number, z: number, description: string): Model {
   return { name, layer, color, position: [x, 0, z], description }

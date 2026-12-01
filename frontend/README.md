@@ -60,3 +60,22 @@ The worker runs one existing k6 script at a time against the approved Catalog re
 Per-job measurements come from k6. Gateway shares describe the final responses it received, while the 3D view shows sampled traffic across the whole gateway. HTTP 429s are counted separately from errors. Cache hit ratio includes recorded hits and misses. The comparisons view labels checked-in reports and newly completed runs separately.
 
 Run `npm run test:traffic-lab` from the repository root to check route and authorization controls, trace correlation, job lifecycle and metric processing.
+
+## Phase 7 Chaos Laboratory
+
+Open **Operations → Chaos Laboratory** for the browser-only simulation. The virtual topology, timer, and events stay in memory and never enter the gateway telemetry stream.
+
+For controlled faults, start the explicitly enabled overlay on an isolated local Compose stack. Use a valid local monitoring administrator token. The overlay binds Nginx to loopback and keeps the coordinator on an internal network with no published port. Only the coordinator can write fault leases. The gateway and Catalog mount the lease volume read-only.
+
+```powershell
+$env:NEXUS_CHAOS_KEY = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+docker compose -f docker-compose.yml -f docker-compose.chaos.yml up -d --build
+```
+
+Select **Controlled experiments** to run one fault at a time for 5–60 seconds. Cancellation clears the lease. Readers also enforce the expiry independently of the coordinator. Gateway unavailability returns HTTP 503 from the selected data plane. The Catalog scenarios return HTTP 503, add 1,800 ms, or return HTTP 500 on every third request that reaches the upstream. The Redis and MongoDB faults drop TCP connections from API1 only. Set `NEXUS_CHAOS_MONGO=true` before starting the overlay to enable the MongoDB fault on the standalone MongoDB stack. Keep replica and sharding overlays separate from that experiment.
+
+The coordinator records bounded Catalog GET probes through Nginx and direct target health checks before, during, and after the fault. Error rate counts HTTP 5xx and transport failures. Latency covers received HTTP responses. Recovery duration ends at the second consecutive successful check, and unavailable measurements remain empty. Reports and audit history persist in the chaos volume. The live scene reflects the existing health and telemetry feeds. Final-response gateway counts cannot identify intermediate retry paths.
+
+The overlay exercises a 2.5-second Catalog proxy deadline and a circuit breaker. Three sequential upstream failures open the circuit. After a three-second cooldown, a single read can probe recovery. Cache hits still use the existing path, and injected upstream errors are skipped on cache writes. The gateway adds no retries. Existing Nginx failover remains bounded to three attempts and leaves retrying non-idempotent requests after forwarding disabled. Redis-dependent rate limiting fails closed while API1 is disconnected. MongoDB reads and writes on API1 may fail during its fault, while the other gateways keep their normal connections.
+
+Run `npm run test:chaos` from the repository root to test authorization, rollback, reports, TCP recovery, and Catalog resilience.

@@ -1531,3 +1531,6 @@ button[aria-pressed="true"] {
 .preset-list button:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 920px) { .lab-workbench, .lab-result-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .lab-field-row { grid-template-columns: minmax(0, 1fr); } }
+
+.chaos-stop, .chaos-audit { margin-top: .85rem; }
+.chaos-audit li { margin-block: .35rem; overflow-wrap: anywhere; }

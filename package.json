@@ -12,7 +12,8 @@
     "start:telemetry": "node src/telemetry-server.js",
     "test:telemetry": "node --test test/telemetry.test.js",
     "test:dashboards": "node --test test/dashboards.test.js",
-    "test:traffic-lab": "node --test test/traffic-lab.test.js"
+    "test:traffic-lab": "node --test test/traffic-lab.test.js",
+    "test:chaos": "node --test test/chaos.test.js"
   },
   "keywords": [
     "express",

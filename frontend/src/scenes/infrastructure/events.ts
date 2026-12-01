@@ -34,7 +34,7 @@ export function motionFor(event: TelemetryEvent): TrafficEvent | null {
       ? { from: event.sourceNode, to: event.destinationNode, kind }
       : { node: gateway, kind }
   }
-  if (event.type === "request.completed" && event.stage === "rate_limit" && (event.statusCode ?? 0) >= 500) {
+  if (event.type === "request.completed" && (event.stage === "rate_limit" || event.stage === "gateway") && (event.statusCode ?? 0) >= 500) {
     return { node: gateway, kind: "failed" }
   }
   return null

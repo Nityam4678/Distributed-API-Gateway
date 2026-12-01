@@ -12,6 +12,7 @@ const Explorer = lazy(() => import("./pages/Explorer"))
 const Services = lazy(() => import("./pages/Services"))
 const Settings = lazy(() => import("./pages/Settings"))
 const TrafficLab = lazy(() => import("./pages/TrafficLab"))
+const ChaosLab = lazy(() => import("./pages/ChaosLab"))
 const operations = () => import("./pages/Operations")
 const Balancing = lazy(() => operations().then((m) => ({ default: m.Balancing })))
 const Limits = lazy(() => operations().then((m) => ({ default: m.Limits })))
@@ -60,6 +61,7 @@ export default function App() {
                 <Route path="logs" element={<Explorer key="logs" logs />} />
                 <Route path="performance" element={<Performance />} />
                 <Route path="traffic-lab" element={<TrafficLab />} />
+                <Route path="chaos-lab" element={<ChaosLab />} />
                 <Route path="settings" element={<Settings />} />
                 <Route
                   path="*"

@@ -1,12 +1,14 @@
 const mongoose = require('mongoose');
 const { getRedisClient } = require('../../config/redis');
 const env = require('../../config/env');
+const { disconnected } = require('../chaos/dependencies');
+const { gatewayOffline } = require('../chaos/faults');
 
 async function buildHealthPayload() {
   const redisClient = getRedisClient();
-  const redisStatus = redisClient.isReady ? 'up' : 'down';
-  const mongoStatus = mongoose.connection.readyState === 1 ? 'up' : 'down';
-  const overallStatus = redisStatus === 'up' && mongoStatus === 'up' ? 'ok' : 'degraded';
+  const redisStatus = redisClient.isReady && !disconnected('redis') ? 'up' : 'down';
+  const mongoStatus = mongoose.connection.readyState === 1 && !disconnected('mongodb') ? 'up' : 'down';
+  const overallStatus = gatewayOffline(env.instanceName) ? 'offline' : redisStatus === 'up' && mongoStatus === 'up' ? 'ok' : 'degraded';
 
   return {
     status: overallStatus,

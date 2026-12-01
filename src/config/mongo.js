@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const env = require('./env');
 const logger = require('./logger');
+const { mongoUri, scoped } = require('../modules/chaos/dependencies');
+const { mongo: labMongo } = require('../modules/chaos/config');
 
 // This pauses execution for a specified number of milliseconds.
 function sleep(ms) {
@@ -33,8 +35,9 @@ async function connectMongo() {
 
     //serverSelectionTimeoutMS: 5000 ==> Try to find a MongoDB server, but if you can't 
     // connect within 5 seconds, stop trying and throw an error.
-  await withRetry(() => mongoose.connect(env.mongoUri, {
-    serverSelectionTimeoutMS: 5000 
+  await withRetry(() => mongoose.connect(mongoUri(), {
+    serverSelectionTimeoutMS: scoped && labMongo ? 1200 : 5000,
+    ...(scoped && labMongo ? { heartbeatFrequencyMS: 1000, bufferCommands: false } : {})
   }), 'MongoDB');
 
   logger.info({ mongoUri: env.mongoUri }, 'MongoDB connected');

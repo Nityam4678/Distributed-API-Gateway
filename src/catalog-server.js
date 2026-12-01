@@ -1,4 +1,7 @@
 const express = require('express');
+const { enabled: chaosEnabled } = require('./modules/chaos/config');
+const { watchLease } = require('./modules/chaos/lease');
+const { catalogFault, releaseCatalogDelays } = require('./modules/chaos/faults');
 
 const port = Number.parseInt(process.env.PORT || '4003', 10);
 const instanceName = process.env.INSTANCE_NAME || 'catalog-service';
@@ -6,6 +9,7 @@ const instanceName = process.env.INSTANCE_NAME || 'catalog-service';
 const app = express();
 
 app.disable('x-powered-by');
+if (chaosEnabled) app.use(catalogFault);
 
 app.use((req, res, next) => {
   res.setHeader('x-api-server', instanceName);
@@ -52,6 +56,7 @@ if (process.env.TRAFFIC_LAB_ENABLED === 'true' && process.env.TRAFFIC_LAB_LOCAL_
 }
 
 if (require.main === module) {
+  if (chaosEnabled) watchLease(releaseCatalogDelays);
   app.listen(port, () => console.log(`Catalog service started on port ${port}`));
 }
 

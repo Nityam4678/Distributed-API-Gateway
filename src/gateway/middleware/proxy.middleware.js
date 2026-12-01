@@ -5,6 +5,8 @@ const { buildSuccessResponse, buildErrorResponse } = require('../../common/http/
 const { setCachedResponse, invalidateCache } = require('../cache');
 const { event, markStage, proxyResponse } = require('../../modules/telemetry/request');
 const { stampLabResponse, isLabEcho } = require('../../modules/traffic-lab/observations');
+const { enabled: chaosEnabled, gateways } = require('../../modules/chaos/config');
+const { circuitBreaker, timeoutMs } = require('../../modules/chaos/resilience');
 
 const UPSTREAM_BODY_LOG_LIMIT = 4096;
 
@@ -53,6 +55,8 @@ function logProxyFailure({
 }
 
 function createGatewayProxy(service) {
+  const breaker = chaosEnabled && service.name === 'catalog' ? circuitBreaker() : null;
+  const attempt = Symbol('catalog attempt');
   const proxy = createProxyMiddleware({
     target: service.target,
     changeOrigin: true,
@@ -63,10 +67,16 @@ function createGatewayProxy(service) {
     plugins: [errorResponsePlugin],
     on: {
       error(error, req) {
+        req[attempt]?.complete(false);
         event(req, 'proxy.failed', 'proxy');
       },
-      proxyReq(proxyReq, req) {
+      proxyReq(proxyReq, req, res) {
         event(req, 'proxy.started', 'proxy', { destinationNode: service.name });
+        if (req[attempt]) req[attempt].timer = setTimeout(() => {
+          req[attempt].complete(false);
+          if (!res.headersSent) res.statusCode = 504;
+          proxyReq.destroy(Object.assign(new Error('Catalog upstream deadline exceeded'), { code: 'ETIMEDOUT' }));
+        }, timeoutMs);
         const echo = service.name === 'catalog' && isLabEcho(req);
         if (echo) proxyReq.removeHeader('authorization');
         proxyReq.setHeader('x-request-id', req.requestId || req.id);
@@ -83,6 +93,7 @@ function createGatewayProxy(service) {
       proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
         const targetUrl = resolveTargetUrl(service, req);
         const upstreamStatusCode = proxyRes.statusCode || 200;
+        req[attempt]?.complete(upstreamStatusCode < 500);
         proxyResponse(req, service.name, upstreamStatusCode);
         const upstreamBodyForLog = formatUpstreamBodyForLog(responseBuffer);
         const contentType = String(proxyRes.headers['content-type'] || '');
@@ -90,6 +101,7 @@ function createGatewayProxy(service) {
 
         try {
           stampLabResponse(req, res);
+          if (chaosEnabled && gateways.includes(env.instanceName)) res.setHeader('X-Nexus-Observed-Gateway', env.instanceName);
           res.setHeader('x-request-id', requestId);
           res.setHeader('x-gateway-service', service.name);
 
@@ -114,7 +126,7 @@ function createGatewayProxy(service) {
             return responseBuffer;
           }
 
-          if (req.method === 'GET' && req.cacheContext) {
+          if (req.method === 'GET' && req.cacheContext && (!breaker || upstreamStatusCode < 500)) {
             try {
               await setCachedResponse(req.cacheContext, {
                 statusCode: upstreamStatusCode,
@@ -229,6 +241,16 @@ function createGatewayProxy(service) {
 
   return (req, res, next) => {
     markStage(req, 'proxy');
+    if (breaker) {
+      const settle = breaker(req.method);
+      if (!settle) {
+        event(req, 'proxy.failed', 'proxy', { statusCode: 503 });
+        res.setHeader('Retry-After', '3');
+        return res.status(503).json(buildErrorResponse({ message: 'Catalog circuit is open', statusCode: 503, requestId: req.requestId }));
+      }
+      req[attempt] = { complete(ok) { clearTimeout(this.timer); settle(ok); } };
+      res.once('close', () => req[attempt].complete(res.writableFinished && res.statusCode < 500));
+    }
     req.observedUpstreamAttempt = true;
     return proxy(req, res, next);
   };

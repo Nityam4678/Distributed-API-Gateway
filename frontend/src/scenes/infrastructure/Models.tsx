@@ -87,10 +87,10 @@ export function Models({ nodes, select, selected, labels, hovered, hover }:
         const status = node.status
         return (
           <group key={node.id} position={node.position}>
-            {active && (
+            {(active || node.alternative) && (
               <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.09, 0]}>
                 <ringGeometry args={[1.13, 1.19, 48]} />
-                <meshBasicMaterial color={node.color} toneMapped={false} />
+                <meshBasicMaterial color={node.alternative ? statusColors.healthy : node.color} toneMapped={false} />
               </mesh>
             )}
             {(labels || over || active) && (
@@ -110,7 +110,8 @@ export function Models({ nodes, select, selected, labels, hovered, hover }:
                 >
                   <i style={{ background: statusColors[status] }} />
                   {node.name}
-                  {over && <small>{node.instance} · {statusName(status)}</small>}
+                  {(over || status === "offline" || status === "degraded" || node.alternative) &&
+                    <small>{node.alternative ? "Healthy alternative" : statusName(status)}</small>}
                 </button>
               </Html>
             )}

@@ -51,7 +51,13 @@ export default function Infrastructure({ embedded = false }: { embedded?: boolea
 }
 
 function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEndpoints["topology"]; embedded: boolean }) {
-  const components = useMemo(() => topology.nodes.map((node) => ({ ...byId[node.id], ...node })), [topology.nodes])
+  const components = useMemo(() => {
+    const pool = new Set(["gateway", "api1", "api2"])
+    const impaired = topology.nodes.some(({ id, status }) => pool.has(id) && (status === "degraded" || status === "offline"))
+    return topology.nodes.map((node) => ({ ...byId[node.id], ...node,
+      color: node.status === "degraded" || node.status === "offline" ? statusColors[node.status] : byId[node.id].color,
+      alternative: impaired && pool.has(node.id) && node.status === "healthy" }))
+  }, [topology.nodes])
   const edges = topology.edges
   const [selected, setSelected] = useState<NodeId | null>("gateway")
   const [orbit, setOrbit] = useState(() => hasWebGL())
@@ -87,6 +93,9 @@ function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEnd
   const live = useLiveTelemetry((events) => {
     if (canAnimate && !replay) feed.update(events, visible)
   })
+  const recovery = live.events.find((event) => event.type === "service.status_changed" && event.status === "healthy" &&
+    (event.previousStatus === "offline" || event.previousStatus === "degraded") && Date.now() - event.timestamp < 30_000 &&
+    components.some(({ id, status }) => id === event.destinationNode && status === "healthy"))
   const traffic = canAnimate && (replay || !live.paused && live.stream === "live") ? feed : null
 
   useEffect(() => { replayVisibility.current = visible }, [visible])
@@ -278,6 +287,12 @@ function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEnd
           </div>
 
           {unavailable && <p className="nx-notice" role="status">WebGL 2 is unavailable. You can inspect every component on the 2D map.</p>}
+          {components.some(({ alternative }) => alternative) && <p className="nx-notice" role="status">
+            Healthy alternatives {components.filter(({ alternative }) => alternative).map(({ name }) => name).join(", ")}. Request paths reflect observed events.
+          </p>}
+          {recovery?.type === "service.status_changed" && <p className="nx-notice" role="status">
+            Health checks confirmed recovery for {byId[recovery.destinationNode].name} at {new Date(recovery.timestamp).toLocaleTimeString()}.
+          </p>}
           <div className="nx-stage">
             {orbit ? (
               <ErrorBoundary fallback={fallback}>

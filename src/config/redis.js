@@ -2,6 +2,7 @@ const { createClient } = require('redis');
 const env = require('./env');
 const logger = require('./logger');
 const { recordRedisOperation, recordRedisError } = require('../modules/monitoring');
+const { redisUrl, scoped } = require('../modules/chaos/dependencies');
 // recordRedisOperation and recordRedisError are functions 
 // that log Redis operations and errors for monitoring purposes.
 let client;
@@ -31,7 +32,7 @@ async function withRetry(operation, label, attempts = 5, delayMs = 1000) {
 
 function getRedisClient() {
   if (!client) {
-    client = createClient({ url: env.redisUrl });
+    client = createClient({ url: redisUrl(), ...(scoped ? { disableOfflineQueue: true } : {}) });
 
     client.on('error', (error) => {
       logger.error({ err: error }, 'Redis client error');

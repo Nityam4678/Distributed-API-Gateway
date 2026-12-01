@@ -10,6 +10,10 @@ const { monitoringMiddleware } = require('./modules/monitoring');
 const { notFoundHandler } = require('./common/errors/not-found');
 const { errorHandler } = require('./common/errors/error-handler');
 const { stampLabResponse } = require('./modules/traffic-lab/observations');
+const { gatewayOffline } = require('./modules/chaos/faults');
+const { enabled: chaosEnabled, gateways } = require('./modules/chaos/config');
+const { servicesByRoute } = require('./modules/telemetry/protocol');
+const { canonicalRoute } = require('./modules/monitoring/route-label');
 
 function createCorsOrigin(originValue) {
   if (!originValue || originValue === '*') {
@@ -26,6 +30,7 @@ app.set('trust proxy', 1);
 
 app.use((req, res, next) => {
   res.setHeader('x-api-server', env.instanceName);
+  if (chaosEnabled && gateways.includes(env.instanceName)) res.setHeader('X-Nexus-Observed-Gateway', env.instanceName);
   next();
 });
 app.use(requestIdMiddleware);
@@ -40,6 +45,13 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(monitoringMiddleware);
 app.use(requestLoggerMiddleware);
+
+if (chaosEnabled) app.use((req, res, next) => {
+  if (servicesByRoute.has(canonicalRoute(req.originalUrl)) && gatewayOffline(env.instanceName)) {
+    return res.status(503).json({ message: 'Gateway data plane unavailable' });
+  }
+  return next();
+});
 
 registerRoutes(app);
 
