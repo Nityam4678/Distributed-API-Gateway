@@ -1,10 +1,13 @@
 import { useState } from "react"
-import { Activity, Clock3, Database, Gauge, HardDrive, Layers3, Network, ShieldCheck } from "lucide-react"
-import { Badge, Panel } from "../components/common"
+import { Activity, Clock3, Gauge, Network } from "lucide-react"
+import { Panel } from "../components/common"
 import { MetricCard, PageHead, SignalChart } from "../components/telemetry"
-import { DataState, HealthBadge, displayMetric } from "../components/observability"
+import { DataState, HealthBadge, displayMetric, metricText } from "../components/observability"
 import { useObservability } from "../hooks/useObservability"
 import { byId } from "../scenes/infrastructure/graph"
+import { LimiterSimulation } from "../components/limiterSimulation"
+import { Button } from "../components/ui/button"
+import type { ExplainStats } from "../types/telemetry"
 import run100 from "../../../performance/reports/100-users.json"
 import run500 from "../../../performance/reports/500-users.json"
 import run1000 from "../../../performance/reports/1000-users.json"
@@ -18,65 +21,80 @@ export function Balancing() {
   const instances = query.data?.instances
   return (
     <>
-      <PageHead section="Infrastructure" title="Load balancing" detail="Inspect the observed traffic distribution across gateway instances." range />
+      <PageHead section="Infrastructure" title="Load balancing" detail="Inspect actual traffic distribution across gateway instances." range />
       <DataState query={query} source={query.data?.source} />
       {instances && (
-        <Panel title="Instance distribution" subtitle="Five-minute request rates from Prometheus">
-          <div className="bars">
-            {instances.map(({ id, instance, status, metrics }) => (
-              <div className="bar-row" key={id}>
-                <header>
-                  <span><Network size={16} /> {instance} <HealthBadge status={status} /></span>
-                  <code>{displayMetric(metrics?.rate)} req/s · {displayMetric(metrics?.trafficShare)}%</code>
-                </header>
-                <div className="track"><i style={{ width: (metrics?.trafficShare ?? 0) + "%", background: byId[id].color }} /></div>
-              </div>
-            ))}
-          </div>
-        </Panel>
+        <>
+          <Panel title="Instance distribution" subtitle="Share of the five-minute request rate">
+            <div className="bars">
+              {instances.map(({ id, instance, status, metrics }) => (
+                <div className="bar-row" key={id}>
+                  <header>
+                    <span><Network size={16} /> {instance} <HealthBadge status={status} /></span>
+                    <code>{metricText(metrics?.rate, " req/s")} · {metricText(metrics?.trafficShare, "%")}</code>
+                  </header>
+                  {metrics?.trafficShare != null && <div className="track"><i style={{
+                    width: Math.min(metrics.trafficShare, 100) + "%", background: byId[id].color,
+                  }} /></div>}
+                </div>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="Gateway instances" subtitle="Counts use the selected window. Latency and error rates use the latest five minutes.">
+            <div className="table-scroll"><table>
+              <thead><tr><th>Instance</th><th>Requests</th><th>P95 latency</th><th>HTTP 5xx rate</th><th>Availability</th></tr></thead>
+              <tbody>{instances.map(({ id, instance, status, metrics }) => <tr key={id}>
+                <td>{instance}</td><td>{metricText(metrics?.requests, "", 0)}</td>
+                <td>{metricText(metrics?.latency, " ms")}</td><td>{metricText(metrics?.error, "%", 2)}</td><td><HealthBadge status={status} /></td>
+              </tr>)}</tbody>
+            </table></div>
+          </Panel>
+        </>
       )}
     </>
   )
 }
 
-const policies = {
-  "fixed-window": ["Fixed window", "Counts requests within a fixed interval and resets the counter at the next window."],
-  "sliding-window": ["Sliding window", "Tracks requests across a moving interval to smooth window-boundary bursts."],
-  "token-bucket": ["Token bucket", "Refills tokens over time and admits requests while tokens remain."],
-} as const
-
 export function Limits() {
   const query = useObservability("rate-limits")
-  const [policy, setPolicy] = useState<keyof typeof policies>("fixed-window")
+  const series = useObservability("timeseries")
   const data = query.data
   return (
     <>
-      <PageHead section="Infrastructure" title="Rate limiting" detail="Inspect limiter settings and requests blocked by the gateway." range />
+      <PageHead section="Infrastructure" title="Rate limiting" detail="Inspect limiter decisions and production thresholds." range />
       <DataState query={query} source={data?.source} />
       {query.authorized && (
-        <div className="wide-split">
-          <Panel title="Limiter strategies" subtitle="Gateway Redis policies">
-            <div className="option-list">
-              {(Object.keys(policies) as (keyof typeof policies)[]).map((key) => (
-                <button key={key} aria-pressed={key === policy} onClick={() => setPolicy(key)}>
-                  <ShieldCheck size={17} /> {policies[key][0]}
-                  {data?.policy.algorithm === key && <Badge>{data.policy.enabled ? "Active" : "Configured"}</Badge>}
-                </button>
-              ))}
-            </div>
-            <div className="inspector"><p>{policies[policy][1]}</p></div>
-            {data && <Facts rows={[
-              ["Limit", String(data.policy.limit)], ["Window", data.policy.windowMs / 1000 + " s"],
-            ]} />}
+        <>
+          <div className="wide-split">
+            <Panel title="Observed limiter decisions" subtitle="Prometheus counters for the selected window">
+              <Facts rows={[
+                ["Allowed", metricText(data?.metrics.allowedCount, "", 0)],
+                ["Blocked by quota", metricText(data?.metrics.blockedCount, "", 0)],
+                ["Blocked per second", metricText(data?.metrics.blockedRate, " req/s", 2)],
+                ...(data?.blockedReasons ?? []).map(({ reason, count }): [string, string] => [
+                  reason === "rate_limit" ? "Quota exceeded" : "Limiter dependency unavailable", metricText(count, "", 0),
+                ]),
+              ]} />
+              {data?.blockedByService.length ? <div className="table-scroll"><table>
+                <thead><tr><th>Service</th><th>Quota rejections</th></tr></thead>
+                <tbody>{data.blockedByService.map(({ id, count }) => <tr key={id}><td>{byId[id]?.name ?? id}</td><td>{metricText(count, "", 0)}</td></tr>)}</tbody>
+              </table></div> : null}
+            </Panel>
+            <Panel title="Active thresholds" subtitle="Configuration of the serving gateway">
+              <Facts rows={[
+                ["Limiter", data ? data.policy.enabled ? "Enabled" : "Disabled" : "Unavailable"],
+                ["Algorithm", data?.policy.algorithm ?? "Unavailable"],
+                ["Request or token limit", metricText(data?.policy.limit, "", 0)],
+                ["Window or refill interval", metricText(data?.policy.windowMs == null ? null : data.policy.windowMs / 1000, " s")],
+              ]} />
+            </Panel>
+          </div>
+          <Panel title="Quota rejection trend">
+            <DataState query={series} source={series.data?.source} />
+            {series.data && <SignalChart samples={series.data.points} field="blockedRate" />}
           </Panel>
-          {data && <Panel title="Blocked requests" subtitle="Prometheus rate-limiter counters">
-            <Facts rows={[
-              ["Requests blocked in window", displayMetric(data.metrics.blockedCount, 0)],
-              ["Five-minute rate", displayMetric(data.metrics.blockedRate, 2) + " req/s"],
-              ...data.blockedByService.map(({ id, count }): [string, string] => [byId[id].name, displayMetric(count, 0)]),
-            ]} />
-          </Panel>}
-        </div>
+          <LimiterSimulation />
+        </>
       )}
     </>
   )
@@ -85,68 +103,102 @@ export function Limits() {
 export function Cache() {
   const query = useObservability("cache")
   const trend = useObservability("timeseries")
+  const ttl = useObservability("cache/ttl")
   const data = query.data
   return (
     <>
-      <PageHead section="Infrastructure" title="Redis cache analytics" detail="Inspect cache efficiency and the current gateway cache policy." range />
+      <PageHead section="Infrastructure" title="Redis cache analytics" detail="Inspect cache outcomes, Redis activity, and observed expiration times." range />
       <DataState query={query} source={data?.source} />
       {query.authorized && (
-        <div className="wide-split">
-          <Panel title="Cache hit ratio" subtitle="Hits as a share of observed lookups">
-            <div className="chart-value green">{displayMetric(data?.metrics.hit)}<small>%</small></div>
-            <DataState query={trend} source={trend.data?.source} />
-            {trend.data && <SignalChart samples={trend.data.points} field="hit" />}
+        <>
+          <div className="wide-split">
+            <Panel title="Cache hit ratio" subtitle="Hits as a share of recorded lookups">
+              <div className="chart-value green">{metricText(data?.metrics.hit, "%")}</div>
+              <DataState query={trend} source={trend.data?.source} />
+              {trend.data && <SignalChart samples={trend.data.points} field="hit" />}
+            </Panel>
+            <Panel title="Cache activity">
+              <Facts rows={[
+                ["Hits in window", metricText(data?.metrics.cacheHits, "", 0)],
+                ["Misses in window", metricText(data?.metrics.cacheMisses, "", 0)],
+                ["Redis operations", metricText(data?.metrics.redisOperations, " /s", 2)],
+                ["Observed Redis errors", metricText(data?.metrics.redisErrors, " /s", 2)],
+                ["Configured TTL", metricText(data?.policy.ttlSeconds, " s", 0)],
+                ["Cache", data ? data.policy.enabled ? "Enabled" : "Disabled" : "Unavailable"],
+              ]} />
+            </Panel>
+          </div>
+          <Panel title="Observed key expiration" subtitle="Bounded sample of up to 20 cache entries">
+            <DataState query={ttl} />
+            {ttl.data?.available ? <Facts rows={[
+              ["Keys sampled", metricText(ttl.data.sampled, "", 0)],
+              ["Keys with expiration", metricText(ttl.data.expiring, "", 0)],
+              ["Persistent keys in sample", metricText(ttl.data.persistent, "", 0)],
+              ["Expired before inspection", metricText(ttl.data.expired, "", 0)],
+              ["Shortest remaining TTL", metricText(ttl.data.min, " s", 0)],
+              ["Longest remaining TTL", metricText(ttl.data.max, " s", 0)],
+            ]} /> : ttl.data ? <p className="telemetry-notice">Redis TTL sampling unavailable.</p> : null}
           </Panel>
-          {data && <Panel title="Cache policy" subtitle="Active gateway configuration">
-            <Facts rows={[
-              ["Cache", data.policy.enabled ? "Enabled" : "Disabled"],
-              ["TTL", data.policy.ttlSeconds + " s"],
-              ["Invalidation on writes", data.policy.invalidation ? "Enabled" : "Disabled"],
-              ["Lookups", displayMetric(data.metrics.cacheLookups) + " /s"],
-              ["Redis operations", displayMetric(data.metrics.redisOperations) + " /s"],
-              ["Observed Redis errors", displayMetric(data.metrics.redisErrors) + " /s"],
-            ]} />
-          </Panel>}
-        </div>
+        </>
       )}
     </>
   )
 }
 
-const dbModes = {
-  Standalone: [["Deployment", "Default Compose"], ["Database", "MongoDB 7"]],
-  "Replica set": [["Deployment", "Replica Compose"], ["Set", "rs0"], ["Members", "3"]],
-  Sharded: [["Deployment", "Sharded Compose"], ["Shards", "2 replica sets"]],
-} satisfies Record<string, [string, string][]>
+const explainRows: [keyof ExplainStats, string, string][] = [
+  ["executionTimeMillis", "Execution time", " ms"], ["nReturned", "Documents returned", ""],
+  ["totalKeysExamined", "Keys examined", ""], ["totalDocsExamined", "Documents examined", ""],
+  ["stage", "Winning stage", ""], ["indexName", "Index used", ""],
+]
+
+function explainValue(summary: ExplainStats | null, key: keyof ExplainStats, unit: string) {
+  const value = summary?.[key]
+  return typeof value === "number" ? metricText(value, unit, 0) : value ?? "Unavailable"
+}
 
 export function DatabasePage() {
-  const [mode, setMode] = useState<keyof typeof dbModes>("Standalone")
-  const query = useObservability("health")
-  const database = query.data?.nodes.find(({ id }) => id === "mongodb")
+  const status = useObservability("database")
+  const [collection, setCollection] = useState("logs")
+  const comparison = useObservability("database/compare", false, { collection })
+  const topology = status.data
+  const data = comparison.data
   return (
     <>
-      <PageHead section="Infrastructure" title="Database monitoring" detail="Inspect MongoDB health and repository deployment options." />
-      <DataState query={query} />
-      {query.authorized && (
-        <div className="wide-split">
-          <Panel title="Deployment topology" subtitle="Repository configurations" action={database && <HealthBadge status={database.status} />}>
-            <div className="option-list">
-              {(Object.keys(dbModes) as (keyof typeof dbModes)[]).map((item) => (
-                <button key={item} onClick={() => setMode(item)} aria-pressed={item === mode}><Database size={16} />{item}</button>
-              ))}
+      <PageHead section="Infrastructure" title="Database monitoring" detail="Inspect MongoDB topology and compare execution plans." />
+      <DataState query={status} />
+      {status.authorized && (
+        <>
+          <Panel title="Observed MongoDB topology">
+            <Facts rows={[
+              ["Deployment mode", topology?.mode === "replica" ? "Replica set" : topology?.mode === "sharded" ? "Sharded" : topology?.mode === "standalone" ? "Standalone" : "Unavailable"],
+              ...(topology?.mode === "replica" ? [
+                ["Members", metricText(topology.replica?.members, "", 0)],
+                ["Healthy members", metricText(topology.replica?.healthy, "", 0)],
+                ["Primary members", metricText(topology.replica?.primary, "", 0)],
+                ["Secondary members", metricText(topology.replica?.secondary, "", 0)],
+              ] as [string, string][] : []),
+              ...(topology?.mode === "sharded" ? [["Shards", metricText(topology.sharding?.shards, "", 0)]] as [string, string][] : []),
+            ]} />
+          </Panel>
+          <Panel title="Query plan comparison" subtitle="Execution statistics for the same filter with planner choice and a forced collection scan">
+            <div className="filters">
+              <label>Collection <select value={collection} onChange={(event) => setCollection(event.target.value)}>
+                <option value="logs">Logs</option><option value="users">Users</option>
+              </select></label>
+              <Button disabled={comparison.isFetching} onClick={() => void comparison.refetch()}>
+                {comparison.isFetching ? "Running comparison" : "Run comparison"}
+              </Button>
             </div>
-            <Facts rows={dbModes[mode]} />
+            {comparison.isError && <p className="telemetry-notice">Execution statistics unavailable.</p>}
+            {data && <><p className="telemetry-notice">Filter <code>{JSON.stringify(data.filter)}</code> · Limit {data.limit}</p>
+            <div className="table-scroll"><table>
+              <thead><tr><th>Statistic</th><th>Planner-selected query</th><th>Forced scan</th></tr></thead>
+              <tbody>{explainRows.map(([key, label, unit]) => <tr key={key}>
+                <td>{label}</td><td>{explainValue(data.planner, key, unit)}</td><td>{explainValue(data.scan, key, unit)}</td>
+              </tr>)}</tbody>
+            </table></div></>}
           </Panel>
-          <Panel title="Indexed collections" subtitle="Application models">
-            {[
-              { icon: Layers3, title: "Request logs", description: "Service, status and timestamp." },
-              { icon: HardDrive, title: "Refresh tokens", description: "Expiry TTL and per-user token lookups." },
-              { icon: Database, title: "Users", description: "Role and active-user queries." },
-            ].map(({ icon: Icon, title, description }) => (
-              <div key={title} className="event"><Icon size={17} /><div><b>{title}</b><p>{description}</p></div></div>
-            ))}
-          </Panel>
-        </div>
+        </>
       )}
     </>
   )

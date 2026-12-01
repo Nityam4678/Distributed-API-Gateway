@@ -7,6 +7,8 @@ const { validateQuery } = require('../validators/query');
 const { PrometheusUnavailable } = require('../utilities/prometheus');
 const { hasMonitoringSecret } = require('../utilities/auth');
 
+const { registerDashboardRoutes } = require('./dashboards');
+
 const router = express.Router();
 
 router.use((req, res, next) => {
@@ -19,6 +21,7 @@ router.use((req, res, next) => {
 });
 router.use(authenticateMonitoringToken);
 router.use(requireRole('admin'));
+registerDashboardRoutes(router);
 
 for (const [path, handler] of Object.entries(controllers)) {
   const params = ['services', 'health'].includes(path) ? [] : ['range'];

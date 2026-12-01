@@ -20,6 +20,7 @@ export type RequestTelemetryEvent = EventBase & {
   destinationNode: NodeId | null
   statusCode: number | null
   durationMs: number | null
+  stageStartedMs?: number
 }
 export type ServiceStatusEvent = EventBase & {
   type: "service.status_changed"; destinationNode: NodeId; previousStatus: Status; status: Status

@@ -10,7 +10,8 @@
     "observability:token": "node src/modules/observability/issue-token.js",
     "test:observability": "node --test test/observability.test.js",
     "start:telemetry": "node src/telemetry-server.js",
-    "test:telemetry": "node --test test/telemetry.test.js"
+    "test:telemetry": "node --test test/telemetry.test.js",
+    "test:dashboards": "node --test test/dashboards.test.js"
   },
   "keywords": [
     "express",

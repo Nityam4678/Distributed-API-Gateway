@@ -4,6 +4,8 @@ import {
   Clock3,
   Database,
   ShieldCheck,
+  Server,
+  CheckCircle,
   type LucideIcon,
 } from "lucide-react"
 import {
@@ -94,8 +96,8 @@ export function MetricCard({
         {label}
       </div>
       <div className="metric-mid">
-        <strong>{value}</strong>
-        <span>{unit}</span>
+        <strong className={value === "Unavailable" ? "metric-unavailable" : undefined}>{value}</strong>
+        {value !== "Unavailable" && <span>{unit}</span>}
       </div>
       <div className="metric-foot">
         <span>{note}</span>
@@ -112,9 +114,10 @@ export function MetricCard({
     </article>
   )
 }
-export function MetricStrip({ metrics, samples }: { metrics?: Metrics; samples: Sample[] }) {
+export function MetricStrip({ metrics, samples, active }: { metrics?: Metrics; samples: Sample[]; active: number | null }) {
   const cards = [
     { field: "rate", label: "Request rate", unit: "req/s", tone: "cyan", icon: Activity, note: "Five-minute rate" },
+    { field: "success", label: "Success rate", unit: "%", tone: "green", icon: CheckCircle, note: "Share of HTTP 2xx responses" },
     { field: "p95", label: "P95 latency", unit: "ms", tone: "violet", icon: Clock3, note: "Five-minute histogram" },
     { field: "hit", label: "Cache hit ratio", unit: "%", tone: "green", icon: Database, note: "Share of cache lookups" },
     { field: "error", label: "Server error rate", unit: "%", tone: "amber", icon: ShieldCheck, note: "Share of HTTP 5xx responses" },
@@ -122,7 +125,10 @@ export function MetricStrip({ metrics, samples }: { metrics?: Metrics; samples: 
   return (
     <div className="metric-grid">
       {cards.map(({ field, ...card }) => <MetricCard key={field} {...card}
-        value={displayMetric(metrics?.[field], 2)} values={samples.map((sample) => sample[field])} />)}
+        value={metrics?.[field] == null ? "Unavailable" : displayMetric(metrics[field], 2)} values={samples.map((sample) => sample[field])} />)}
+      <MetricCard label="Total requests" icon={Activity} tone="cyan" unit="" value={metrics?.requests == null ? "Unavailable" : displayMetric(metrics.requests, 0)} values={[]} note="Selected window" />
+      <MetricCard label="Active gateway instances" icon={Server} tone="green" unit="" value={active == null ? "Unavailable" : String(active)} values={[]} note="Reporting to Prometheus" />
+      <MetricCard label="Blocked requests" icon={ShieldCheck} tone="amber" unit="" value={metrics?.blockedCount == null ? "Unavailable" : displayMetric(metrics.blockedCount, 0)} values={[]} note="Limiter rejections in window" />
     </div>
   )
 }
@@ -135,8 +141,9 @@ export function SignalChart({
   field?: keyof Omit<Sample, "time">
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "") + field
-  const color = field === "p95" ? "#a78bfa" : field === "hit" ? "#34d6aa" : "#00d9ff"
-  const unit = field === "p95" ? "ms" : field === "hit" || field === "error" ? "%" : "req/s"
+  const latency = field === "p50" || field === "p95" || field === "p99"
+  const color = latency ? "#a78bfa" : field === "hit" ? "#34d6aa" : "#00d9ff"
+  const unit = latency ? "ms" : field === "hit" || field === "error" || field === "success" ? "%" : "req/s"
   const timeLabel = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   if (!samples.some((sample) => sample[field] !== null)) {
     return <p className="telemetry-notice">No samples for this metric and time window.</p>

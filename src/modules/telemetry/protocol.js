@@ -62,7 +62,9 @@ function sanitizeEvent(value) {
     version: 1, eventId, timestamp, type, requestId, sequence, gatewayInstance, service, method, route, stage,
     sourceNode, destinationNode,
     statusCode: Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599 ? statusCode : null,
-    durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null
+    durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null,
+    ...(Number.isFinite(value.stageStartedMs) && Number.isFinite(durationMs) && value.stageStartedMs >= 0 &&
+      value.stageStartedMs <= durationMs ? { stageStartedMs: value.stageStartedMs } : {})
   };
 }
 

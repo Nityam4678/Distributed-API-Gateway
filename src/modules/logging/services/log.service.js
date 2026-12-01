@@ -67,6 +67,19 @@ async function recentGatewayRequests({ since, routes, limit }) {
     .sort({ timestamp: -1, _id: -1 }).limit(limit).maxTimeMS(1200).lean();
 }
 
+async function listDashboardLogs({ query, sort, page, limit }) {
+  const [items, total] = await Promise.all([
+    Log.find(query).select('timestamp method status latencyMs observedRoute route url instance cacheHit cacheStatus traceId requestId level type service')
+      .sort(sort).skip((page - 1) * limit).limit(limit).maxTimeMS(1800).lean(),
+    Log.countDocuments(query).maxTimeMS(1800)
+  ]);
+  return { items, total };
+}
+
+function getDashboardTrace(id) {
+  return Log.findById(id).select('traceId +trace').maxTimeMS(1500).lean();
+}
+
 async function getLogById(id) {
   return Log.findById(id).lean();
 }
@@ -76,5 +89,7 @@ module.exports = {
   recordLogEntry,
   listLogs,
   recentGatewayRequests,
+  listDashboardLogs,
+  getDashboardTrace,
   getLogById
 };

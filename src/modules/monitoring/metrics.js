@@ -25,6 +25,12 @@ const blockedRequestsTotal = new client.Counter({
   labelNames: ['reason', 'service', 'instance']
 });
 
+const allowedRequestsTotal = new client.Counter({
+  name: 'gateway_rate_limit_allowed_total',
+  help: 'Requests allowed by a gateway rate limiter evaluation',
+  labelNames: ['service', 'instance']
+});
+
 const cacheRequestsTotal = new client.Counter({
   name: 'gateway_cache_requests_total',
   help: 'Total cache lookups in the gateway',
@@ -57,7 +63,10 @@ const processCpuPercent = new client.Gauge({
 
 const instance = env.instanceName;
 for (const service of getRegisteredServices()) {
-  if (service.rateLimited) blockedRequestsTotal.inc({ reason: 'rate_limit', service: service.name, instance }, 0);
+  if (service.rateLimited && env.rateLimitEnabled) {
+    for (const reason of ['rate_limit', 'limiter_unavailable']) blockedRequestsTotal.inc({ reason, service: service.name, instance }, 0);
+    allowedRequestsTotal.inc({ service: service.name, instance }, 0);
+  }
   for (const result of ['hit', 'miss']) cacheRequestsTotal.inc({ result, service: service.name, instance }, 0);
 }
 redisErrorsTotal.inc({ operation: 'client_error', instance }, 0);
@@ -71,6 +80,10 @@ function observeRequest({ method, route, statusCode, latencyMs }) {
 
 function recordBlockedRequest({ reason, service }) {
   blockedRequestsTotal.inc({ reason, service, instance });
+}
+
+function recordAllowedRequest(service) {
+  allowedRequestsTotal.inc({ service, instance });
 }
 
 function recordCacheEvent({ result, service }) {
@@ -111,6 +124,7 @@ async function getMetrics() {
 module.exports = {
   observeRequest,
   recordBlockedRequest,
+  recordAllowedRequest,
   recordCacheEvent,
   recordRedisOperation,
   recordRedisError,

@@ -4,6 +4,7 @@ import { Pause, Play, Radio } from "lucide-react"
 import { Badge, Dialog, EmptyState, Panel } from "./common"
 import { Button } from "./ui/button"
 import { displayMetric } from "./observability"
+import { TraceWaterfall } from "./traceWaterfall"
 import { useLiveTelemetry } from "../hooks/useLiveTelemetry"
 import { byId } from "../scenes/infrastructure/graph"
 import type { RequestTelemetryEvent, StreamState, TelemetryEvent } from "../types/liveTelemetry"
@@ -33,6 +34,7 @@ function RequestInspection({ events, close }: { events: RequestTelemetryEvent[];
         <div><dt>HTTP status</dt><dd>{terminal ? last.statusCode ?? "—" : "—"}</dd></div>
         <div><dt>Duration</dt><dd>{terminal && last.durationMs != null ? displayMetric(last.durationMs) + " ms" : "—"}</dd></div>
       </dl>
+      <TraceWaterfall events={events} />
       {partial && <p className="telemetry-notice">Some lifecycle events are outside the available feed.</p>}
       <ol className="events live-lifecycle">
         {events.map((event) => (

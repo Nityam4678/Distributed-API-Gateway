@@ -9,10 +9,11 @@ export class ObservabilityError extends Error {
 }
 
 export async function readObservability<K extends keyof ObservabilityEndpoints>(
-  path: K, token: string, parameters = "", signal?: AbortSignal,
+  path: K, token: string, parameters = "", signal?: AbortSignal, id?: string,
 ): Promise<ObservabilityEndpoints[K]> {
   const prefix = import.meta.env.VITE_GATEWAY_API_PREFIX || "/api/v1"
-  const localPath = new URL(prefix + "/observability/" + path + parameters, window.location.origin)
+  const endpoint = path === "requestTrace" ? "requests/" + encodeURIComponent(id ?? "") + "/trace" : path
+  const localPath = new URL(prefix + "/observability/" + endpoint + parameters, window.location.origin)
   if (localPath.origin !== window.location.origin) throw new ObservabilityError(0)
   const timeout = AbortSignal.timeout(6500)
   const response = await fetch(localPath, {

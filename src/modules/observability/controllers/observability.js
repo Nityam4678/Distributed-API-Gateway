@@ -55,12 +55,12 @@ const controllers = {
   traffic: controller(getTraffic),
   cache: controller(async (range) => {
     const { metrics, source } = await getMetrics(range);
-    return { source, metrics: fields(['hit', 'cacheLookups', 'redisOperations', 'redisErrors'], metrics),
+    return { source, metrics: fields(['hit', 'cacheLookups', 'redisOperations', 'redisErrors', 'cacheHits', 'cacheMisses'], metrics),
       policy: { enabled: env.cacheEnabled, ttlSeconds: env.cacheTtlSeconds, invalidation: env.cacheInvalidationEnabled } };
   }),
   'rate-limits': controller(async (range) => {
-    const { metrics, blockedByService, source } = await getMetrics(range);
-    return { source, metrics: fields(['blockedCount', 'blockedRate'], metrics), blockedByService,
+    const { metrics, blockedByService, blockedReasons, source } = await getMetrics(range);
+    return { source, metrics: fields(['blockedCount', 'blockedRate', 'allowedCount'], metrics), blockedByService, blockedReasons,
       policy: { enabled: env.rateLimitEnabled, algorithm: env.rateLimitAlgorithm,
         limit: env.rateLimitLimit, windowMs: env.rateLimitWindowMs } };
   }),

@@ -3,6 +3,7 @@ const logger = require('../../../config/logger');
 const env = require('../../../config/env');
 const { canonicalRoute } = require('../../monitoring/route-label');
 const { recordLogEntry } = require('../services/log.service');
+const { traceForRequest } = require('../../telemetry/request');
 
 morgan.token('request-id', (req) => req.requestId || req.id || '-');
 morgan.token('user', (req) => req.gatewayAuth?.subject || req.auth?.userId || req.user?.email || '-');
@@ -18,7 +19,7 @@ const requestLogger = morgan(requestLineFormat, {
   }
 }); 
 // This function creates the document that will be stored in MongoDB.
-function buildRequestLogEntry(req, res) {
+function buildRequestLogEntry(req, res, aborted) {
   const elapsedNs = process.hrtime.bigint() - req.requestStartedAt;
   const elapsedMs = Number(elapsedNs) / 1000000;
 
@@ -29,7 +30,7 @@ function buildRequestLogEntry(req, res) {
     ip: req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || null,
     method: req.method,
     url: req.originalUrl,
-    status: res.statusCode,
+    status: aborted && !res.headersSent ? null : res.statusCode,
     latencyMs: Number.isFinite(elapsedMs) ? Number(elapsedMs.toFixed(3)) : null,
     responseTimeMs: Number.isFinite(elapsedMs) ? Number(elapsedMs.toFixed(3)) : null,
     user: req.gatewayAuth?.subject || req.auth?.userId || req.user?.email || null,
@@ -40,6 +41,8 @@ function buildRequestLogEntry(req, res) {
     observedRoute: req.observedRoute,
     instance: env.instanceName,
     cacheHit: req.observedCacheHit === true,
+    cacheStatus: req.observedCacheStatus,
+    ...traceForRequest(req),
     upstreamAttempted: req.observedUpstreamAttempt === true,
     meta: {
       contentLength: res.getHeader('content-length') || null,
@@ -55,13 +58,16 @@ function requestLoggerMiddleware(req, res, next) {
   req.observedRoute ??= canonicalRoute(req.originalUrl);
   if (req.observedRoute === env.apiPrefix + '/observability') return next();
 
-  res.on('finish', () => {
-    const entry = buildRequestLogEntry(req, res);
+  function persist(aborted) {
+    const entry = buildRequestLogEntry(req, res, aborted);
+    if (aborted && !entry.traceId) return;
 
     void recordLogEntry(entry).catch((error) => {
       logger.error('Failed to persist request log', { err: error, requestId: entry.requestId });
     });
-  });
+  }
+  res.once('finish', () => persist(false));
+  res.once('close', () => { if (!res.writableFinished) persist(true); });
 
   return next();
 }

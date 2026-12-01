@@ -43,6 +43,7 @@ export function motionFor(event: TelemetryEvent): TrafficEvent | null {
 export function trafficFeed() {
   const listeners = new Set<(event: TrafficEvent) => void>()
   return {
+    ready: () => listeners.size > 0,
     subscribe(emit: (event: TrafficEvent) => void) {
       listeners.add(emit)
       return () => { listeners.delete(emit) }

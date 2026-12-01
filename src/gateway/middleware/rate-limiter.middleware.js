@@ -1,7 +1,7 @@
 const AppError = require('../../common/errors/app-error');
 const env = require('../../config/env');
 const { evaluateRateLimit } = require('../rate-limit');
-const { recordBlockedRequest } = require('../../modules/monitoring');
+const { recordBlockedRequest, recordAllowedRequest } = require('../../modules/monitoring');
 const { event, markStage } = require('../../modules/telemetry/request');
 
 function resolveRateLimitIdentity(req) {
@@ -38,9 +38,11 @@ function createRateLimiter({ serviceName }) {
         }));
       }
 
+      recordAllowedRequest(serviceName);
       event(req, 'rate_limit.allowed', 'rate_limit');
       return next();
     } catch (error) {
+      recordBlockedRequest({ reason: 'limiter_unavailable', service: serviceName });
       return next(new AppError('Rate limiter unavailable', 503, {
         service: serviceName,
         identity

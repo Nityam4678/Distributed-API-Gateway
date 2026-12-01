@@ -73,6 +73,9 @@ const logSchema = new mongoose.Schema(
     observedRoute: { type: String, default: null },
     instance: { type: String, default: null },
     cacheHit: { type: Boolean, default: null },
+    cacheStatus: { type: String, enum: ['hit', 'miss', 'error', 'bypass'], default: null },
+    traceId: { type: String, index: true, default: null },
+    trace: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
     upstreamAttempted: { type: Boolean, default: null },
     meta: {
       type: mongoose.Schema.Types.Mixed,

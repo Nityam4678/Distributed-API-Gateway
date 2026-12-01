@@ -36,6 +36,9 @@ function gauge(name, labels = []) {
 
 const trend = {
   rate: requests(),
+  success: ratio(requests(['status_code=~"2.."']), requests()),
+  p50: latency(0.5),
+  p99: latency(0.99),
   error: ratio(requests(['status_code=~"5.."']), requests()),
   p95: latency(0.95),
   hit: ratio(hits(), lookups()),
@@ -45,8 +48,11 @@ const trend = {
 function summary(window) {
   return {
     ...trend,
-    p50: latency(0.5),
-    p99: latency(0.99),
+    cacheHits: counter('gateway_cache_requests_total', ['result="hit"'], '', window, 'increase', false),
+    cacheMisses: counter('gateway_cache_requests_total', ['result="miss"'], '', window, 'increase', false),
+    allowedCount: counter('gateway_rate_limit_allowed_total', [], '', window, 'increase', false),
+    blockedReasons: counter('gateway_blocked_requests_total', ['reason=~"rate_limit|limiter_unavailable"'], 'reason', window, 'increase', false),
+    instanceError: ratio(requests(['status_code=~"5.."'], group), requests([], group)),
     requests: requests([], '', window, 'increase'),
     cacheLookups: lookups(),
     redisOperations: counter('gateway_redis_operations_total', [], '', '5m'),

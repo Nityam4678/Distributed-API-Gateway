@@ -33,3 +33,13 @@ Redis Pub/Sub provides best-effort delivery. The publisher holds at most 2,048 e
 To verify in a local Compose test stack, generate several requests through Nginx and check for `gateway`, `api1`, and `api2` in the live feed. Request `/catalog` twice with the same fresh query to see a miss followed by a hit. Repeat requests with the same limiter identity beyond the configured limit to see a block. Stop the Catalog test container to see a proxy failure, then restart it. Stop only `telemetry` and check that `/catalog` still serves requests. The WebSocket feed reconnects when the relay returns.
 
 Run `npm run test:telemetry` from the repository root after installing root and frontend dependencies. The tests use real HTTP and Socket.IO sessions with controlled Redis publishing, health and admin data.
+
+## Phase 5 dashboards
+
+The overview displays observed HTTP 2xx success and HTTP 5xx error rates. The rate and latency cards use five-minute samples. Request totals, limiter decisions, and cache hit and miss counts use the selected time range. A missing sample appears as unavailable.
+
+The request and log explorers use bounded MongoDB pages with normalized routes and safe correlation IDs. CSV exports the current filtered request page. New sampled requests retain a bounded copy of observed events in their existing MongoDB log document. Open a request to see observed stages and take the trace into 3D. Older or unsampled requests may have no stored trace. The replay uses recorded event offsets and speeds up traces longer than 20 seconds. The waterfall always shows the recorded timings.
+
+Redis TTL inspection samples up to 20 cache keys across two SCAN calls and displays only aggregate results. The rate limiter simulator uses example inputs separately from Prometheus counters and the gateway's configured thresholds. MongoDB comparisons run on demand using the existing optimization service with a shared filter for both plans. Replica and shard counts come from MongoDB when those commands are available.
+
+Run `npm run test:dashboards` from the repository root after installing both sets of dependencies.

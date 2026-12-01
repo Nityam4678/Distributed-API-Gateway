@@ -19,7 +19,7 @@ function beginRequest(req, res) {
     if (!enqueue) return;
     req[context] = {
       enqueue, route, service, requestId: randomUUID(), sequence: 0,
-      started: process.hrtime.bigint(), stage: 'gateway', ended: false
+      started: process.hrtime.bigint(), stage: 'gateway', trace: [], ended: false
     };
     event(req, 'request.received', 'gateway', { sourceNode: null, destinationNode: gatewayInstance });
     res.once('finish', () => {
@@ -34,7 +34,20 @@ function beginRequest(req, res) {
 }
 
 function markStage(req, stage) {
-  if (req[context]) req[context].stage = stage;
+  const state = req[context];
+  if (state) {
+    state.stage = stage;
+    state.stageStartedAt = elapsed(state);
+  }
+}
+
+function elapsed(state) {
+  return Number((Number(process.hrtime.bigint() - state.started) / 1e6).toFixed(2));
+}
+
+function traceForRequest(req) {
+  const state = req[context];
+  return state ? { traceId: state.requestId, trace: state.trace } : {};
 }
 
 function event(req, type, stage, details = {}) {
@@ -42,15 +55,18 @@ function event(req, type, stage, details = {}) {
   if (!state || state.ended) return;
   state.stage = stage;
   try {
-    state.enqueue({
+    const item = {
       version: 1, eventId: randomUUID(), timestamp: Date.now(), type,
       requestId: state.requestId, sequence: ++state.sequence, gatewayInstance,
       service: state.service, method: methods.has(req.method) ? req.method : 'OTHER', route: state.route, stage,
       sourceNode: Object.hasOwn(details, 'sourceNode') ? details.sourceNode : gatewayInstance,
       destinationNode: details.destinationNode ?? null,
       statusCode: details.statusCode ?? null,
-      durationMs: Number((Number(process.hrtime.bigint() - state.started) / 1e6).toFixed(2))
-    });
+      durationMs: elapsed(state),
+      ...(!type.startsWith('request.') && state.stageStartedAt !== undefined ? { stageStartedMs: state.stageStartedAt } : {})
+    };
+    if (state.trace.length < 24) state.trace.push(item);
+    state.enqueue(item);
   } catch {
     // A telemetry failure cannot interrupt the middleware chain.
   }
@@ -81,4 +97,4 @@ function proxyResponse(req, service, statusCode) {
     { sourceNode: service, destinationNode: gatewayInstance, statusCode });
 }
 
-module.exports = { beginRequest, event, markStage, markMonitored, markError, finishRequest, redisResult, proxyResponse };
+module.exports = { beginRequest, event, markStage, markMonitored, markError, finishRequest, redisResult, proxyResponse, traceForRequest };

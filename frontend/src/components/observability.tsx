@@ -26,6 +26,10 @@ export function HealthBadge({ status }: { status: Status }) {
   return <Badge tone={tones[status]}>{status.charAt(0).toUpperCase() + status.slice(1)}</Badge>
 }
 
+export function metricText(value: number | null | undefined, unit = "", digits = 1) {
+  return value == null ? "Unavailable" : displayMetric(value, digits) + unit
+}
+
 export function displayMetric(value: number | null | undefined, digits = 1) {
   return value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits })
 }

@@ -17,6 +17,9 @@ import { DataState } from "../components/observability"
 import { useObservability } from "../hooks/useObservability"
 import { useLiveTelemetry } from "../hooks/useLiveTelemetry"
 import { LiveTelemetryPanel, StreamIndicator } from "../components/liveTelemetry"
+import { useTraceReplay } from "../stores/traceReplay"
+import { useMonitoringSession } from "../stores/monitoringSession"
+import { Button } from "../components/ui/button"
 import type { ObservabilityEndpoints } from "../types/telemetry"
 import "./infrastructure.css"
 
@@ -75,10 +78,56 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
   const canAnimate = orbit && trafficEnabled && !reducedMotion && visibleLinks.length > 0
   const feed = useMemo(trafficFeed, [])
   const visible = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes])
+  const replayVisibility = useRef(visible)
+  const generation = useMonitoringSession((state) => state.generation)
+  const replay = useTraceReplay((state) => state.replay?.generation === generation ? state.replay : null)
+  const resetReplay = useTraceReplay((state) => state.setReplay)
+  const [playing, setPlaying] = useState(false)
+  const [progress, setProgress] = useState<string | null>(null)
   const live = useLiveTelemetry((events) => {
-    if (canAnimate) feed.update(events, visible)
+    if (canAnimate && !replay) feed.update(events, visible)
   })
-  const traffic = canAnimate && !live.paused && live.stream === "live" ? feed : null
+  const traffic = canAnimate && (replay || !live.paused && live.stream === "live") ? feed : null
+
+  useEffect(() => { replayVisibility.current = visible }, [visible])
+
+  useEffect(() => {
+    if (!replay || !playing || !canAnimate) return
+    const timed = replay.events.filter((event) => event.durationMs != null)
+    const maximum = Math.max(0, ...timed.map(({ durationMs }) => durationMs!))
+    const scale = Math.max(1, maximum / 20_000)
+    const timers: number[] = []
+    let start: number | undefined
+    const wait = () => {
+      if (!feed.ready()) return
+      window.clearTimeout(deadline)
+      window.clearInterval(poll)
+      start = performance.now()
+      for (const event of timed) {
+        timers.push(window.setTimeout(() => {
+          setProgress(event.type)
+          feed.update([event], replayVisibility.current)
+        }, event.durationMs! / scale))
+      }
+      timers.push(window.setTimeout(() => {
+        setPlaying(false)
+        setProgress("Replay complete")
+      }, maximum / scale + 1100))
+    }
+    setProgress("Preparing replay")
+    const poll = window.setInterval(wait, 50)
+    const deadline = window.setTimeout(() => {
+      if (start === undefined) {
+        setPlaying(false)
+        setProgress("Replay unavailable")
+      }
+    }, 5000)
+    return () => {
+      window.clearInterval(poll)
+      window.clearTimeout(deadline)
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [replay, playing, canAnimate, feed])
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === stage.current)
@@ -159,6 +208,15 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
 
   return (
     <>
+      {replay && <div className="trace-replay-bar">
+        <div><strong>Request replay</strong><code>{replay.id}</code>
+          <small role="status">{reducedMotion ? "Replay paused by the reduced-motion setting" : !orbit ? "Switch to 3D to replay" : !canAnimate ? "Enable traffic animation and connections to replay" : progress ?? "Observed events · Long traces play at increased speed"}</small>
+        </div>
+        <Button disabled={!canAnimate} onClick={() => { setPlaying(!playing); if (playing) setProgress("Replay stopped") }}>
+          {playing ? "Stop replay" : "Play observed trace"}
+        </Button>
+        <Button onClick={() => { setPlaying(false); setProgress(null); resetReplay(null) }}>Return to live</Button>
+      </div>}
       <div ref={stage} className={`nx-layout${expanded ? " nx-expanded" : ""}`}>
         <section className="panel nx-theater" aria-label="Topology viewer">
           <div className="nx-theater-head">

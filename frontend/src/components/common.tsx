@@ -104,10 +104,12 @@ export function Dialog({
   title,
   close,
   children,
+  drawer = false,
 }: {
   title: string
   close: () => void
   children: ReactNode
+  drawer?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -122,6 +124,7 @@ export function Dialog({
   }, [])
   return (
     <dialog
+      className={drawer ? "trace-drawer" : undefined}
       aria-labelledby={id}
       ref={ref}
       onCancel={(e) => {

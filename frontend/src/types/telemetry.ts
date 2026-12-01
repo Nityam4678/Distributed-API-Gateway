@@ -16,7 +16,7 @@ export type Source = {
   observedAt: string | null
   partial?: boolean
 }
-export type Sample = { time: number; rate: Metric; p95: Metric; hit: Metric; error: Metric; blockedRate: Metric }
+export type Sample = { time: number; rate: Metric; success: Metric; p50: Metric; p95: Metric; p99: Metric; hit: Metric; error: Metric; blockedRate: Metric }
 export type RequestEntry = {
   id: string
   time: string
@@ -38,8 +38,9 @@ export type Service = {
   status: Status
 }
 export type Metrics = Omit<Sample, "time"> & {
-  p50: Metric
-  p99: Metric
+  cacheHits: Metric
+  cacheMisses: Metric
+  allowedCount: Metric
   requests: Metric
   blockedCount: Metric
   cacheLookups: Metric
@@ -55,6 +56,7 @@ export type InstanceMetrics = {
   cpu: Metric
   memoryBytes: Metric
   trafficShare: Metric
+  error: Metric
 }
 export type NodeStatus = { id: NodeId; instance: string; origin: "deployment" | "registry" | "external"; status: Status }
 export type TopologyNode = NodeStatus & { metrics: InstanceMetrics | null }
@@ -69,9 +71,26 @@ export type ObservabilityEndpoints = {
   topology: { nodes: TopologyNode[]; edges: Edge[]; source: Source; observedAt: string; profile: string }
   health: { nodes: NodeStatus[]; observedAt: string; profile: string }
   instances: { instances: TopologyNode[]; source: Source; observedAt: string }
-  cache: { source: Source; metrics: Pick<Metrics, "hit" | "cacheLookups" | "redisOperations" | "redisErrors">;
+  cache: { source: Source; metrics: Pick<Metrics, "hit" | "cacheLookups" | "redisOperations" | "redisErrors" | "cacheHits" | "cacheMisses">;
     policy: { enabled: boolean; ttlSeconds: number; invalidation: boolean } }
-  "rate-limits": { source: Source; metrics: Pick<Metrics, "blockedCount" | "blockedRate">; blockedByService: BlockedService[];
+  "rate-limits": { source: Source; metrics: Pick<Metrics, "blockedCount" | "blockedRate" | "allowedCount">; blockedByService: BlockedService[];
+    blockedReasons: { reason: "rate_limit" | "limiter_unavailable"; count: Metric }[];
     policy: { enabled: boolean; algorithm: string; limit: number; windowMs: number } }
   timeseries: Series
+  requests: RecordsPage
+  logs: RecordsPage
+  requestTrace: { events: import("./liveTelemetry").RequestTelemetryEvent[] }
+  "cache/ttl": { available: boolean; sampled?: number; expiring?: number; persistent?: number; expired?: number; min?: Metric; max?: Metric }
+  database: { mode: "standalone" | "replica" | "sharded" | null;
+    replica: { members: number; primary: number; secondary: number; healthy: number } | null;
+    sharding: { shards: number } | null }
+  "database/compare": { collection: string; filter: Record<string, string | boolean | number>; planner: ExplainStats | null; scan: ExplainStats | null; limit: number }
 }
+export type DashboardRecord = {
+  id: string; traceId: string | null; requestId: string | null; time: string | null; method: string | null
+  route: string; service: NodeId | null; instance: NodeId | null; status: Metric; duration: Metric
+  cacheStatus: "hit" | "miss" | "error" | "bypass" | null; level: string | null
+}
+export type RecordsPage = { items: DashboardRecord[]; total: number; page: number; pages: number; limit: number }
+export type ExplainStats = { executionTimeMillis: Metric; nReturned: Metric; totalKeysExamined: Metric;
+  totalDocsExamined: Metric; stage: string | null; indexName: string | null }
