@@ -1,0 +1,56 @@
+services:
+  gateway:
+    environment: &lab_access
+      TRAFFIC_LAB_ENABLED: "true"
+      TRAFFIC_LAB_LOCAL_ENV: "true"
+      TRAFFIC_LAB_KEY: ${TRAFFIC_LAB_KEY:?Set a dedicated random traffic lab worker key}
+    networks: [backend, traffic_lab_private]
+
+  api1:
+    environment: *lab_access
+    networks: [backend, traffic_lab_private]
+
+  api2:
+    environment: *lab_access
+    networks: [backend, traffic_lab_private]
+
+  catalog-service:
+    environment:
+      TRAFFIC_LAB_ENABLED: "true"
+      TRAFFIC_LAB_LOCAL_ENV: "true"
+
+  nginx:
+    ports: !override ["127.0.0.1:80:80"]
+    networks: [frontend, backend, traffic_lab_private]
+
+  traffic-lab:
+    build:
+      context: .
+      dockerfile: docker/traffic-lab/Dockerfile
+    environment:
+      TRAFFIC_LAB_ENABLED: "true"
+      TRAFFIC_LAB_LOCAL_ENV: "true"
+      TRAFFIC_LAB_KEY: ${TRAFFIC_LAB_KEY:?Set a dedicated random traffic lab worker key}
+      TRAFFIC_LAB_LARGE_TESTS: ${TRAFFIC_LAB_LARGE_TESTS:-false}
+      CATALOG_SERVICE_URL: http://catalog-service:4003
+      API_PREFIX: /api/v1
+    command: ["node", "src/modules/traffic-lab/worker.js"]
+    depends_on:
+      nginx:
+        condition: service_healthy
+    init: true
+    stop_grace_period: 8s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    pids_limit: 256
+    volumes:
+      - traffic_lab_results:/results
+    networks: [traffic_lab_private]
+
+networks:
+  traffic_lab_private:
+    internal: true
+
+volumes:
+  traffic_lab_results:

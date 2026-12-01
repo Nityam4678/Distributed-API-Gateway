@@ -5,6 +5,7 @@ const validateGatewayJwt = require('../middleware/jwt-validation.middleware');
 const createRateLimiter = require('../middleware/rate-limiter.middleware');
 const createCacheMiddleware = require('../middleware/cache.middleware');
 const createGatewayProxy = require('../middleware/proxy.middleware');
+const { enabled: labEnabled } = require('../../modules/traffic-lab/config');
 
 
 // Not require to write it manually
@@ -24,6 +25,9 @@ function buildGatewayRouter() {
 
     if (service.requiresAuth) {
       pipeline.push(validateGatewayJwt);
+    }
+    if (labEnabled && service.name === 'catalog') {
+      router.post(service.prefix + '/lab-echo', validateGatewayJwt);
     }
 
     if (service.rateLimited) {

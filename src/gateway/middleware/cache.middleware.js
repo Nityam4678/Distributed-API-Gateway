@@ -3,6 +3,7 @@ const logger = require('../../config/logger');
 const { getCachedResponse } = require('../cache');
 const { recordCacheEvent, recordRedisError } = require('../../modules/monitoring');
 const { event, markStage, redisResult } = require('../../modules/telemetry/request');
+const { stampLabResponse } = require('../../modules/traffic-lab/observations');
 
 function createCacheMiddleware(service) {
   return async function cacheMiddleware(req, res, next) { 
@@ -28,6 +29,7 @@ function createCacheMiddleware(service) {
         redisResult(req, 'cache.hit', cached.payload.statusCode);
         req.observedCacheHit = true;
         req.observedCacheStatus = 'hit';
+        stampLabResponse(req, res);
         recordCacheEvent({
           result: 'hit',
           service: service.name
@@ -47,6 +49,7 @@ function createCacheMiddleware(service) {
       }
 
       req.observedCacheStatus = cached.available === false ? 'error' : 'miss';
+      stampLabResponse(req, res);
       if (cached.available === false) event(req, 'cache.error', 'cache');
       else redisResult(req, 'cache.miss');
       req.cacheContext = context;
@@ -61,6 +64,7 @@ function createCacheMiddleware(service) {
       return next();
     } catch (error) {
       req.observedCacheStatus = 'error';
+      stampLabResponse(req, res);
       recordRedisError('cache_lookup');
       recordCacheEvent({ result: 'error', service: service.name });
       event(req, 'cache.error', 'cache');

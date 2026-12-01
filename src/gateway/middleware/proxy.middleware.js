@@ -4,6 +4,7 @@ const logger = require('../../config/logger');
 const { buildSuccessResponse, buildErrorResponse } = require('../../common/http/api-response');
 const { setCachedResponse, invalidateCache } = require('../cache');
 const { event, markStage, proxyResponse } = require('../../modules/telemetry/request');
+const { stampLabResponse, isLabEcho } = require('../../modules/traffic-lab/observations');
 
 const UPSTREAM_BODY_LOG_LIMIT = 4096;
 
@@ -66,10 +67,12 @@ function createGatewayProxy(service) {
       },
       proxyReq(proxyReq, req) {
         event(req, 'proxy.started', 'proxy', { destinationNode: service.name });
+        const echo = service.name === 'catalog' && isLabEcho(req);
+        if (echo) proxyReq.removeHeader('authorization');
         proxyReq.setHeader('x-request-id', req.requestId || req.id);
         proxyReq.setHeader('x-gateway-service', service.name);
 
-        if (req.gatewayAuth) {
+        if (req.gatewayAuth && !echo) {
           proxyReq.setHeader('x-gateway-subject', req.gatewayAuth.subject || '');
           proxyReq.setHeader('x-gateway-role', req.gatewayAuth.role || '');
           proxyReq.setHeader('x-gateway-email', req.gatewayAuth.email || '');
@@ -86,6 +89,7 @@ function createGatewayProxy(service) {
         const requestId = req.requestId || req.id;
 
         try {
+          stampLabResponse(req, res);
           res.setHeader('x-request-id', requestId);
           res.setHeader('x-gateway-service', service.name);
 

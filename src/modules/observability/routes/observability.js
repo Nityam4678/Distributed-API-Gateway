@@ -8,6 +8,7 @@ const { PrometheusUnavailable } = require('../utilities/prometheus');
 const { hasMonitoringSecret } = require('../utilities/auth');
 
 const { registerDashboardRoutes } = require('./dashboards');
+const { registerTrafficLabRoutes } = require('../../traffic-lab/routes');
 
 const router = express.Router();
 
@@ -22,6 +23,7 @@ router.use((req, res, next) => {
 router.use(authenticateMonitoringToken);
 router.use(requireRole('admin'));
 registerDashboardRoutes(router);
+registerTrafficLabRoutes(router);
 
 for (const [path, handler] of Object.entries(controllers)) {
   const params = ['services', 'health'].includes(path) ? [] : ['range'];
@@ -33,7 +35,8 @@ router.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = error instanceof PrometheusUnavailable ? 503 : error.statusCode || 500;
   const message = error instanceof PrometheusUnavailable ? 'Prometheus metrics are unavailable'
-    : statusCode < 500 ? error.message : 'Observability is unavailable';
+    : statusCode < 500 || [502, 503].includes(statusCode) && req.path.startsWith('/traffic-lab/') && error instanceof AppError
+      ? error.message : 'Observability is unavailable';
   return res.status(statusCode).json(buildErrorResponse({ message, statusCode, requestId: req.requestId }));
 });
 

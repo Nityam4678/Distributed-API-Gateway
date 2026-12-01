@@ -9,6 +9,7 @@ const requestLoggerMiddleware = require('./modules/logging/middleware/request-lo
 const { monitoringMiddleware } = require('./modules/monitoring');
 const { notFoundHandler } = require('./common/errors/not-found');
 const { errorHandler } = require('./common/errors/error-handler');
+const { stampLabResponse } = require('./modules/traffic-lab/observations');
 
 function createCorsOrigin(originValue) {
   if (!originValue || originValue === '*') {
@@ -28,6 +29,10 @@ app.use((req, res, next) => {
   next();
 });
 app.use(requestIdMiddleware);
+app.use((req, res, next) => {
+  stampLabResponse(req, res);
+  next();
+});
 app.use(helmet());
 app.use(cors({ origin: createCorsOrigin(env.corsOrigin) }));
 app.use(compression());

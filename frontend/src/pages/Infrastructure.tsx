@@ -38,19 +38,19 @@ function hasWebGL() {
   }
 }
 
-export default function Infrastructure() {
+export default function Infrastructure({ embedded = false }: { embedded?: boolean }) {
   const query = useObservability("topology")
   return (
     <>
-      <PageHead section="Infrastructure" title="3D infrastructure"
-        detail="Explore observed health, request paths, and service dependencies." range />
+      {!embedded && <PageHead section="Infrastructure" title="3D infrastructure"
+        detail="Explore observed health, request paths, and service dependencies." range />}
       <DataState query={query} source={query.data?.source} />
-      {query.authorized && query.data && <LiveInfrastructure topology={query.data} />}
+      {query.authorized && query.data && <LiveInfrastructure topology={query.data} embedded={embedded} />}
     </>
   )
 }
 
-function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["topology"] }) {
+function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEndpoints["topology"]; embedded: boolean }) {
   const components = useMemo(() => topology.nodes.map((node) => ({ ...byId[node.id], ...node })), [topology.nodes])
   const edges = topology.edges
   const [selected, setSelected] = useState<NodeId | null>("gateway")
@@ -80,7 +80,7 @@ function LiveInfrastructure({ topology }: { topology: ObservabilityEndpoints["to
   const visible = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes])
   const replayVisibility = useRef(visible)
   const generation = useMonitoringSession((state) => state.generation)
-  const replay = useTraceReplay((state) => state.replay?.generation === generation ? state.replay : null)
+  const replay = useTraceReplay((state) => !embedded && state.replay?.generation === generation ? state.replay : null)
   const resetReplay = useTraceReplay((state) => state.setReplay)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)

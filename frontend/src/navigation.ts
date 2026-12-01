@@ -3,6 +3,7 @@ import {
   Box,
   Boxes,
   Database,
+  FlaskConical,
   Gauge,
   Layers3,
   LayoutDashboard,
@@ -37,6 +38,7 @@ export const sections = [
     label: "Operations",
     items: [
       { slug: "logs", label: "Logs explorer", icon: ScrollText },
+      { slug: "traffic-lab", label: "Traffic Laboratory", icon: FlaskConical },
       { slug: "performance", label: "Performance testing", icon: Gauge },
       { slug: "settings", label: "Settings", icon: Settings2 },
     ],

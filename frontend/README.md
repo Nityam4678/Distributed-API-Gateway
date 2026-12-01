@@ -43,3 +43,20 @@ The request and log explorers use bounded MongoDB pages with normalized routes a
 Redis TTL inspection samples up to 20 cache keys across two SCAN calls and displays only aggregate results. The rate limiter simulator uses example inputs separately from Prometheus counters and the gateway's configured thresholds. MongoDB comparisons run on demand using the existing optimization service with a shared filter for both plans. Replica and shard counts come from MongoDB when those commands are available.
 
 Run `npm run test:dashboards` from the repository root after installing both sets of dependencies.
+
+## Phase 6 Traffic Laboratory
+
+Start the lab with the local Compose overlay. It binds Nginx to loopback and places the worker on an internal Docker network. Set `JWT_SECRET` to the same strong secret used to issue your local monitoring administrator token. Generate a separate worker key before starting the stack.
+
+```powershell
+$env:TRAFFIC_LAB_KEY = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+docker compose -f docker-compose.yml -f docker-compose.traffic-lab.yml up -d --build
+```
+
+Set `GATEWAY_PROXY_TARGET=http://127.0.0.1` when running the frontend in Vite. Connect a monitoring administrator token in **Settings**, then open **Operations → Traffic Laboratory**. The playground supports Catalog reads and the overlay's authenticated JSON echo. Open the trace from the response to replay observed steps in 3D. The trace uses live telemetry when available and can also load captured events from request history.
+
+The worker runs one existing k6 script at a time against the approved Catalog read route. Runtime limits default to 100 VUs, 100 req/s and 60 seconds per job. Set `TRAFFIC_LAB_LARGE_TESTS=true` before starting the local overlay to allow up to 5,000 VUs and 300 req/s. Completed, cancelled and failed jobs are kept in the worker's results volume. A job interrupted by a worker restart is marked failed.
+
+Per-job measurements come from k6. Gateway shares describe the final responses it received, while the 3D view shows sampled traffic across the whole gateway. HTTP 429s are counted separately from errors. Cache hit ratio includes recorded hits and misses. The comparisons view labels checked-in reports and newly completed runs separately.
+
+Run `npm run test:traffic-lab` from the repository root to check route and authorization controls, trace correlation, job lifecycle and metric processing.

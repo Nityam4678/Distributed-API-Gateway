@@ -42,6 +42,17 @@ app.get('/api/v1/catalog', (req, res) => {
   res.status(200).json(buildCatalogResponse());
 });
 
-app.listen(port, () => {
-  console.log(`Catalog service started on port ${port}`);
-});
+if (process.env.TRAFFIC_LAB_ENABLED === 'true' && process.env.TRAFFIC_LAB_LOCAL_ENV === 'true') {
+  app.post('/lab-echo', express.json({ limit: '2kb' }), (req, res) => {
+    const message = req.body?.message;
+    if (Object.keys(req.body || {}).length !== 1 || typeof message !== 'string' || message.length < 1 ||
+      message.length > 240 || /[\x00-\x1f\x7f]/.test(message)) return res.status(400).json({ error: 'Invalid lab message' });
+    return res.json({ message });
+  });
+}
+
+if (require.main === module) {
+  app.listen(port, () => console.log(`Catalog service started on port ${port}`));
+}
+
+module.exports = app;

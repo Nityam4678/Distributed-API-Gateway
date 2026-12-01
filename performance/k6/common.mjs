@@ -9,6 +9,8 @@ const successfulRequests = new Counter('successful_requests');
 const blockedRequests = new Counter('blocked_requests');
 const clientErrors = new Counter('client_errors');
 const serverErrors = new Counter('server_errors');
+const lab = __ENV.NEXUS_LAB === 'true';
+const labOutcome = lab ? new Counter('nexus_outcome') : null;
 
 function normalizeBaseUrl(value) {
   return String(value || 'http://localhost').replace(/\/+$/, '');
@@ -40,6 +42,7 @@ function getTargetPath() {
 }
 
 function getLoadTestIdentity() {
+  if (lab) return `nexus-lab-${__ENV.LOAD_TEST_ID}-${__VU}`;
   return __ENV.LOAD_TEST_ID || `k6-vu-${__VU}`;
 }
 
@@ -53,7 +56,7 @@ function getReportsDirectory() {
 
 function recordResponseCategory(response) {
   const status = response?.status;
-  const failedTransport = !response || status === 0 || response.error_code;
+  const failedTransport = !response || status === 0;
 
   if (failedTransport) {
     serverErrors.add(1);
@@ -70,7 +73,7 @@ function recordResponseCategory(response) {
     return 'blocked';
   }
 
-  if (status >= 400 && status <= 499) {
+  if ((lab ? status >= 300 : status >= 400) && status <= 499) {
     clientErrors.add(1);
     return 'client';
   }
@@ -95,6 +98,20 @@ function validateCategoryTotals({ requests, successful, blocked, client, server,
 }
 
 export function createOptions(users) {
+  if (lab) {
+    const vus = Number(__ENV.NEXUS_VUS);
+    const ramp = Number.parseInt(__ENV.NEXUS_RAMP, 10);
+    const duration = Number.parseInt(getScenarioDuration(), 10);
+    return {
+      scenarios: { nexus: ramp ? { executor: 'ramping-vus', startVUs: 0,
+        stages: [{ duration: `${ramp}s`, target: vus }, { duration: `${duration - ramp}s`, target: vus }],
+        gracefulRampDown: '0s', gracefulStop: '5s' }
+        : { executor: 'constant-vus', vus, duration: `${duration}s`, gracefulStop: '5s' } },
+      rps: Number(__ENV.NEXUS_MAX_RPS), maxRedirects: 0, discardResponseBodies: true,
+      summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(95)', 'p(99)'],
+      systemTags: ['status', 'method', 'scenario']
+    };
+  }
   return {
     scenarios: {
       [getScenarioLabel(users)]: {
@@ -111,6 +128,7 @@ export function createOptions(users) {
 
 export default function gatewayLoadTest() {
   const response = http.get(`${getBaseUrl()}${getTargetPath()}`, {
+    ...(lab ? { timeout: '4s', redirects: 0 } : {}),
     headers: {
       'X-Load-Test-ID': getLoadTestIdentity()
     },
@@ -121,7 +139,14 @@ export default function gatewayLoadTest() {
   });
 
   totalRequests.add(1);
-  recordResponseCategory(response);
+  const outcome = recordResponseCategory(response);
+  if (lab) {
+    const gateway = response.headers?.['X-Nexus-Gateway'];
+    const cache = response.headers?.['X-Nexus-Cache'];
+    labOutcome.add(1, { outcome,
+      gateway: ['gateway', 'api1', 'api2'].includes(gateway) ? gateway : 'unobserved',
+      cache: ['hit', 'miss', 'error'].includes(cache) ? cache : 'unobserved' });
+  }
 
   sleep(getPauseSeconds());
 }
@@ -229,6 +254,13 @@ export function createHandleSummary(scenarioName, users) {
       server,
       scenarioName
     });
+
+    if (lab) {
+      for (const [name, count] of [['client_errors', client], ['server_errors', server], ['blocked_requests', blocked]]) {
+        data.metrics[name] ??= { values: { count } };
+      }
+      return { [__ENV.NEXUS_SUMMARY]: JSON.stringify(data) };
+    }
 
     const report = renderReport(data, scenarioName, users);
     const throughput = metricValue(data, 'http_reqs', 'rate');
