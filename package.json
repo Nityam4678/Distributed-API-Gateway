@@ -13,7 +13,8 @@
     "test:telemetry": "node --test test/telemetry.test.js",
     "test:dashboards": "node --test test/dashboards.test.js",
     "test:traffic-lab": "node --test test/traffic-lab.test.js",
-    "test:chaos": "node --test test/chaos.test.js"
+    "test:chaos": "node --test test/chaos.test.js",
+    "test:assistant": "node --test test/assistant.test.js"
   },
   "keywords": [
     "express",

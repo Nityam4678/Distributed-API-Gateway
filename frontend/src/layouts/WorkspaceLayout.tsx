@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import {
   Bell,
@@ -8,6 +8,7 @@ import {
   Command,
   Home,
   Menu,
+  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -18,6 +19,9 @@ import { destinations, pageUrl, searchEntries, sections } from "../navigation"
 import { useWorkspace } from "../stores/workspace"
 import { useObservability } from "../hooks/useObservability"
 import { DataState, HealthBadge } from "../components/observability"
+import { useMonitoringSession } from "../stores/monitoringSession"
+
+const AssistantPanel = lazy(() => import("../components/assistant"))
 
 function Navigation({ close }: { close?: () => void }) {
   return (
@@ -47,6 +51,13 @@ export default function WorkspaceLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const state = useWorkspace()
+  const generation = useMonitoringSession((session) => session.generation)
+  const [assistant, setAssistant] = useState({ open: false, visited: false })
+  const assistantTrigger = useRef<HTMLButtonElement>(null)
+  function closeAssistant() {
+    setAssistant({ open: false, visited: true })
+    assistantTrigger.current?.focus()
+  }
   const [popup, setPopup] = useState<"search" | "notifications" | "profile" | "menu" | null>(null)
   const [term, setTerm] = useState("")
   const health = useObservability("health", popup === "notifications")
@@ -105,6 +116,11 @@ export default function WorkspaceLayout() {
             <span>{page}</span>
           </div>
           <div className="top-tools">
+            <button type="button" className="icon-btn assistant-trigger" ref={assistantTrigger}
+              aria-label="Observability assistant" title="Observability assistant" aria-expanded={assistant.open}
+              aria-controls={assistant.open ? "nexus-assistant" : undefined} onClick={() => setAssistant({ open: !assistant.open, visited: true })}>
+              <MessageSquareText size={18} />
+            </button>
             <button
               className="search-btn"
               onClick={() => {
@@ -155,6 +171,9 @@ export default function WorkspaceLayout() {
           </span>
         </footer>
       </div>
+      {assistant.visited && <Suspense fallback={null}>
+        <AssistantPanel key={generation} open={assistant.open} close={closeAssistant} />
+      </Suspense>}
       {popup === "menu" && (
         <Dialog title="Navigation" close={close}>
           <Navigation close={close} />

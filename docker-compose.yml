@@ -1,3 +1,9 @@
+x-nexus-assistant: &assistant_env
+  NEXUS_AI_BASE_URL: "${NEXUS_AI_BASE_URL:-}"
+  NEXUS_AI_MODEL: "${NEXUS_AI_MODEL:-}"
+  NEXUS_AI_EMBEDDING_MODEL: "${NEXUS_AI_EMBEDDING_MODEL:-}"
+  NEXUS_AI_API_KEY: "${NEXUS_AI_API_KEY:-}"
+
 services:
   gateway:
     &app_service
@@ -6,6 +12,7 @@ services:
     image: distributed-api-gateway:latest
     container_name: distributed-api-gateway-gateway
     environment:
+      <<: *assistant_env
       NODE_ENV: production
       INSTANCE_NAME: gateway
       PORT: 3000
@@ -56,6 +63,7 @@ services:
     <<: *app_service
     container_name: distributed-api-gateway-api1
     environment:
+      <<: *assistant_env
       NODE_ENV: production
       INSTANCE_NAME: api1
       PORT: 3000
@@ -92,6 +100,7 @@ services:
     <<: *app_service
     container_name: distributed-api-gateway-api2
     environment:
+      <<: *assistant_env
       NODE_ENV: production
       INSTANCE_NAME: api2
       PORT: 3000

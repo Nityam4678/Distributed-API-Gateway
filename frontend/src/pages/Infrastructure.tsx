@@ -19,6 +19,7 @@ import { useLiveTelemetry } from "../hooks/useLiveTelemetry"
 import { LiveTelemetryPanel, StreamIndicator } from "../components/liveTelemetry"
 import { useTraceReplay } from "../stores/traceReplay"
 import { useMonitoringSession } from "../stores/monitoringSession"
+import { useAssistantTopology } from "../stores/assistantTopology"
 import { Button } from "../components/ui/button"
 import type { ObservabilityEndpoints } from "../types/telemetry"
 import "./infrastructure.css"
@@ -86,6 +87,9 @@ function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEnd
   const visible = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes])
   const replayVisibility = useRef(visible)
   const generation = useMonitoringSession((state) => state.generation)
+  const assistantFocus = useAssistantTopology((state) => state.focus)
+  const setAssistantFocus = useAssistantTopology((state) => state.setFocus)
+  const setAssistantContext = useAssistantTopology((state) => state.setContext)
   const replay = useTraceReplay((state) => !embedded && state.replay?.generation === generation ? state.replay : null)
   const resetReplay = useTraceReplay((state) => state.setReplay)
   const [playing, setPlaying] = useState(false)
@@ -187,6 +191,15 @@ function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEnd
     })
     setCommand((previous) => ({ ...previous, focus: id }))
   }, [])
+
+  useEffect(() => {
+    if (!embedded && selected && components.some(({ id }) => id === selected)) setAssistantContext({ node: selected, generation })
+  }, [components, embedded, generation, selected, setAssistantContext])
+  useEffect(() => {
+    if (embedded || !assistantFocus || assistantFocus.generation !== generation) return
+    if (components.some(({ id }) => id === assistantFocus.node)) select(assistantFocus.node)
+    setAssistantFocus(null)
+  }, [assistantFocus, components, embedded, generation, select, setAssistantFocus])
 
   function moveCamera(view = command.view) {
     setCommand({ view, focus: null })

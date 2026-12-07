@@ -10,6 +10,7 @@ const { hasMonitoringSecret } = require('../utilities/auth');
 const { registerDashboardRoutes } = require('./dashboards');
 const { registerTrafficLabRoutes } = require('../../traffic-lab/routes');
 const { registerChaosRoutes } = require('../../chaos/routes');
+const { registerAssistant } = require('../../assistant/routes');
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ router.use(requireRole('admin'));
 registerDashboardRoutes(router);
 registerTrafficLabRoutes(router);
 registerChaosRoutes(router);
+registerAssistant(router);
 
 for (const [path, handler] of Object.entries(controllers)) {
   const params = ['services', 'health'].includes(path) ? [] : ['range'];

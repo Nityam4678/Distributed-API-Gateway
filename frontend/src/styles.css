@@ -1534,3 +1534,51 @@ button[aria-pressed="true"] {
 
 .chaos-stop, .chaos-audit { margin-top: .85rem; }
 .chaos-audit li { margin-block: .35rem; overflow-wrap: anywhere; }
+
+.assistant-trigger[aria-expanded="true"] { color: #8beaf4; background: #153141; }
+.assistant-panel {
+  position: fixed;
+  z-index: 25;
+  inset: 4.6rem 1rem 1rem auto;
+  width: min(32rem, calc(100vw - 2rem));
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  color: #e3ebf8;
+  background: #0b1625;
+  border: 1px solid #34495e;
+  border-radius: 12px;
+  box-shadow: 0 18px 70px #030914a6;
+  overflow: hidden;
+}
+.assistant-header, .assistant-context, .assistant-compose {
+  padding: .75rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  border-bottom: 1px solid var(--border);
+}
+.assistant-header h2 { flex: 1; margin: 0; font-size: 1rem; }
+.assistant-header > svg { color: #83def0; flex-shrink: 0; }
+.assistant-context { justify-content: space-between; font-size: .84rem; }
+.assistant-context select, .assistant-compose textarea {
+  max-width: 100%;
+  padding: .45rem .6rem;
+  background: #142236;
+  color: #e3ebf8;
+  border: 1px solid #3a5068;
+  border-radius: 7px;
+}
+.assistant-feed { overflow: auto; padding: .75rem 1rem; }
+.assistant-questions, .assistant-nodes { display: flex; flex-wrap: wrap; gap: .45rem; }
+.assistant-questions button { padding: .5rem .65rem; border: 1px solid #3a5068; border-radius: 7px; color: #d5e8fb; background: #122034; text-align: left; }
+.assistant-question { background: #183149; padding: .65rem .75rem; border-radius: 9px; overflow-wrap: anywhere; }
+.assistant-section { margin-block: .9rem; }
+.assistant-section h3 { color: #bdeaf3; font-size: .83rem; margin-bottom: .45rem; }
+.assistant-evidence { background: #111f31; border-left: 2px solid #508ba4; padding: .55rem .65rem; margin-block: .45rem; overflow-wrap: anywhere; }
+.assistant-evidence p, .assistant-section p { margin: .35rem 0; font-size: .86rem; }
+.assistant-excerpt { white-space: pre-wrap; }
+.assistant-evidence small, .assistant-section li { color: #b0c3da; }
+.assistant-compose { flex-wrap: wrap; border-bottom: 0; border-top: 1px solid var(--border); }
+.assistant-compose textarea { width: 100%; resize: vertical; max-height: 7rem; }
+.assistant-locked { padding: 1rem; }
+@media (max-width: 560px) { .assistant-panel { inset: 3.8rem .5rem .5rem; width: auto; } }
