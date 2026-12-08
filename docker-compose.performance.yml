@@ -1,0 +1,14 @@
+services:
+  k6-regression:
+    image: grafana/k6:0.57.0
+    profiles: [performance]
+    networks: [backend]
+    volumes:
+      - ./performance/k6:/scripts:ro
+      - ${NEXUS_BENCH_OUTPUT_DIR:-./benchmark-results}:/results
+    cpus: 1.0
+    mem_limit: 256m
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [run, /scripts/regression.mjs]

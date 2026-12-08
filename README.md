@@ -1,514 +1,170 @@
-# Distributed API Gateway
+# Nexus · Distributed API Gateway
 
-built with Node.js, Express.js, MongoDB, Redis, JWT, Docker, and Nginx.
+Nexus combines a three-instance API gateway with a browser workspace for inspecting service health, traffic, latency, rate limits, caching, and request traces. Its 3D topology uses observed state. The read-only assistant brings together live evidence and indexed project documentation.
 
-## Request-rate
-![Request](Images/Request-rate.png)
-## Latency
-![Latency](Images/Latency.png)
-## Memory
-![Memory](Images/Memory.png)
-## Redis-Usage
-![Redis-Usage](Images/Redis%20Usage.png)
-## CPU-Usage
-![CPU-Usage](Images/CPU-Usage.png)
-This repository now behaves as a  gateway edge layer:
+## Architecture
 
-- JWT validation before forwarding protected requests
-- Request logging through structured HTTP logging
-- Centralized request logging with Morgan, Winston, console/file/MongoDB storage, and filtered log APIs
-- Redis-backed distributed rate limiter with fixed window, sliding window, and token bucket strategies
-- Redis cache layer for GET responses using hash storage, TTL, cache hit/miss reporting, and invalidation hooks
-- MongoDB index optimization APIs that compare indexed and non-indexed queries with `explain()` output
-- MongoDB replica-set and sharding deployment guides for primary/secondary failover and horizontal data distribution
-- Prometheus metrics and Grafana dashboards for gateway observability
-- API routing to backend services
-- Response formatting for gateway responses and proxied JSON payloads
-- Global error handling
-- Health check API
-- Dockerfile
-- docker-compose.yml
-- Nginx reverse proxy config
-- Horizontal scaling with `gateway`, `api1`, and `api2` containers behind Nginx round robin
-- Containerized gateway, api1, api2, catalog-service, Redis, MongoDB, and Nginx services with production-style restart and health policies
-
-Future phases remain intentionally excluded.
-
-## Tech Stack
-
-- Node.js
-- Express.js
-- MongoDB with Mongoose
-- Redis
-- JWT support via jsonwebtoken
-- Docker and Docker Compose
-- Nginx reverse proxy
-- Authentication module with register, login, refresh, logout, and protected profile routes
-- Gateway service registry and proxy pipeline
-
-## Folder Structure
-
-```text
-.
-├── docker/
-│   └── nginx/
-│       └── default.conf
-├── src/
-│   ├── app.js
-│   ├── server.js
-│   ├── common/
-│   │   ├── errors/
-│   │   │   ├── app-error.js
-│   │   │   ├── error-handler.js
-│   │   │   ├── http/
-   ├── modules/
-   │   ├── auth/
-   │   │   ├── controllers/
-   │   │   ├── middlewares/
-   │   │   ├── models/
-   │   │   ├── routes/
-   │   │   ├── services/
-   │   │   └── validators/
-   │   ├── health/
-   │   │   ├── health.controller.js
-   │   │   ├── health.routes.js
-   │   │   └── health.service.js
-   │   └── logging/
-   │       ├── controllers/
-   │       ├── middleware/
-   │       ├── models/
-   │       ├── routes/
-   │       ├── services/
-   │       └── validators/
-│   │   └── security/
-│   │       └── jwt.js
-│   │   ├── mongo.js
-│   │   └── redis.js
-│   ├── modules/
-│   │   └── health/
-│   │       ├── health.controller.js
-│   │       ├── health.routes.js
-│   │       └── health.service.js
-│   ├── routes/
-│   │   └── index.js
-│   └── modules/
-│       ├── auth/
-│       │   ├── controllers/
-│       │   ├── middlewares/
-│       │   ├── models/
-│       │   ├── routes/
-│       │   ├── services/
-│       │   └── validators/
-│       └── health/
-│           ├── health.controller.js
-│           ├── health.routes.js
-│           └── health.service.js
-├── .env.example
-├── .dockerignore
-├── .gitignore
-├── Dockerfile
-├── docker-compose.yml
-└── package.json
+```mermaid
+flowchart TD
+    Browser[Browser and API clients] --> Edge[Nginx edge]
+    Edge --> UI[React frontend]
+    Edge --> Pool["Gateway, api1, api2"]
+    Edge --> Relay[Socket.IO relay]
+    Pool --> Catalog[Catalog and configured upstreams]
+    Pool --> Redis[Redis cache, quotas and Pub/Sub]
+    Pool --> Mongo[MongoDB request history and operator accounts]
+    Pool --> AI[Optional model provider]
+    Redis --> Relay
+    Mongo --> Relay
+    Pool --> Metrics[Prometheus scrape targets]
+    Metrics --> Grafana[Grafana]
 ```
 
-## Environment Variables
+- **Gateway.** JWT validation for protected registry routes, Redis-backed fixed window, sliding window and token bucket policies, cached GET responses and write invalidation. Nginx distributes requests across three instances.
+- **Observability.** Health probes, latency and traffic dashboards, database inspection, request and log search, and bounded telemetry with trace replay.
+- **Assistant.** Semantic and keyword retrieval, timestamped citations, read-only observability tools, a backend-only model provider and topology navigation.
+- **Local labs.** An opt-in Catalog-only k6 worker and opt-in, expiring chaos experiments for a disposable local deployment.
 
-Create a local `.env` file from `.env.example`.
+| Layer | Stack |
+|---|---|
+| Workspace | React, TypeScript, Vite, TanStack Query, Zustand, Three.js and React Three Fiber |
+| Data plane | Node.js, Express, Nginx, MongoDB, Redis and JWT |
+| Observability | Prometheus, Grafana, Redis Pub/Sub and Socket.IO |
+| Verification | Node test runner, React component rendering, Playwright, Docker Compose and k6 |
 
-| Variable | Purpose |
-| --- | --- |
-| `NODE_ENV` | Runtime mode such as `development` or `production` |
-| `PORT` | Express server port |
-| `API_PREFIX` | Base API prefix for future versioned routes |
-| `CORS_ORIGIN` | Allowed browser origin |
-| `LOG_LEVEL` | Logger level |
-| `MONGO_URI` | MongoDB connection string |
-| `REDIS_URL` | Redis connection string |
-| `AUTH_SERVICE_URL` | Backend auth service upstream URL |
-| `USER_SERVICE_URL` | Backend user service upstream URL |
-| `CATALOG_SERVICE_URL` | Backend catalog service upstream URL |
-| `ORDER_SERVICE_URL` | Backend order service upstream URL |
-| `PAYMENT_SERVICE_URL` | Backend payment service upstream URL |
-| `RATE_LIMIT_ENABLED` | Enables the Redis-backed rate limiter hook |
-| `RATE_LIMIT_ALGORITHM` | Selects `fixed-window`, `sliding-window`, or `token-bucket` |
-| `RATE_LIMIT_WINDOW_MS` | Rate-limit window in milliseconds |
-| `RATE_LIMIT_LIMIT` | Maximum requests allowed per window |
-| `CACHE_ENABLED` | Enables the Redis cache layer |
-| `CACHE_TTL_SECONDS` | Cache TTL for GET responses |
-| `CACHE_INVALIDATION_ENABLED` | Enables cache invalidation on mutating requests |
-| `GATEWAY_RESPONSE_FORMAT` | Wraps proxied JSON responses in a gateway envelope |
-| `JWT_SECRET` | Signing secret for JWT tokens |
-| `JWT_EXPIRES_IN` | JWT token lifetime |
-| `JWT_REFRESH_EXPIRES_IN` | Refresh token lifetime |
+| Path | Contents |
+|---|---|
+| `src/gateway/` | Registry, proxy, authentication, quotas and cache |
+| `src/modules/` | Telemetry, observability, assistant, traffic and chaos labs |
+| `frontend/` | Workspace, static container, component tests and browser tests |
+| `docker/` and `docker-compose*.yml` | Base deployment, TLS and optional overlays |
+| `performance/` | k6 workloads, comparison scripts and recorded legacy reports |
+| `test/` | Backend unit tests and integration regressions |
+| `docs/` | Observability architecture, deployment notes and verification |
 
-## Run Locally
+## Local setup
 
-1. Install dependencies.
-2. Copy `.env.example` to `.env` and adjust values.
-3. Run `npm run dev` for development or `npm start` for production mode.
+Use Docker Compose v2.24.4 or newer. Node.js 22.12 or newer is required for local development and browser tests. Copy `.env.example` to `.env` and generate an independent random value for each of `JWT_SECRET`, `MONGO_ADMIN_PASSWORD`, `MONGO_APP_PASSWORD`, `REDIS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD`. Run the following command once per value and paste the output into the corresponding field. Hex passwords also work directly in the Compose database URLs.
 
-## Run With Docker
+```powershell
+Copy-Item .env.example .env
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+docker compose config --quiet
+docker compose up -d --build --wait
+```
+
+Open [Nexus](http://localhost), [Grafana](http://localhost:3001), or [Prometheus](http://localhost:9090). Provision a monitoring operator through the trusted Docker host. Omit `--create` when issuing a token for an existing administrator. Paste the short-lived token into **Settings → Monitoring access**. The browser-local demo profile is independent of backend access.
 
 ```bash
-docker compose up --build
+docker compose exec -T gateway node src/modules/observability/issue-token.js operator@example.test --create
 ```
 
-The gateway is exposed through Nginx on port `80`.
+For frontend development, leave Compose running and use `npm --prefix frontend ci` followed by `npm --prefix frontend run dev`. The dev server listens on loopback. Vite proxies the gateway API and Socket.IO; set `GATEWAY_PROXY_TARGET=http://127.0.0.1:80` in `frontend/.env.local` to use the container edge. A directly launched gateway instead uses the `MONGO_URI` and `REDIS_URL` supplied in the root `.env` and requires those services to be reachable.
 
-## Container Stack
+## Production deployment
 
-The stack contains these containers:
-
-- `gateway` for the API gateway application
-- `api1` and `api2` for the horizontally scaled application tier
-- `redis` for cache and distributed rate limiting
-- `mongodb` for request log storage and domain data
-- `nginx` as the public reverse proxy and load balancer
-
-Nginx balances traffic across `gateway`, `api1`, and `api2` using round robin and fails over automatically when one container becomes unhealthy or stops responding.
-
-Each app container adds an `X-API-Server` response header and includes its instance name in the health payload, which makes load balancing visible during manual testing.
-
-Example request loop:
+Set `NEXUS_PUBLIC_HOST` to the DNS name and `NEXUS_TLS_DIR` to the certificate directory containing `fullchain.pem` and `privkey.pem`. The TLS overlay publishes ports 80 and 443, redirects browsers to the configured HTTPS host, and sets the API and WebSocket origin to that host. Keep certificate material outside the repository and renew it through your certificate provider.
 
 ```bash
-for i in 1 2 3 4 5 6; do curl -i http://localhost/health | findstr X-API-Server; done
+docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build --wait
+docker compose -f docker-compose.yml -f docker-compose.tls.yml exec nginx nginx -t
 ```
 
-If one app container is stopped, Nginx removes it from rotation after repeated failures and continues serving traffic from the remaining containers.
+Set `NEXUS_AI_BASE_URL`, `NEXUS_AI_MODEL`, `NEXUS_AI_EMBEDDING_MODEL` and the provider key in the backend environment for hosted AI. The separate AI overlay can run a private Ollama endpoint. Pull both model artifacts before using the assistant and update the two `NEXUS_LOCAL_*_MODEL` settings if different model tags are selected.
 
-## Docker Configuration
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ai.yml --profile ai up -d --build --wait
+docker compose -f docker-compose.yml -f docker-compose.ai.yml --profile ai exec nexus-ai ollama pull qwen2.5:1.5b
+docker compose -f docker-compose.yml -f docker-compose.ai.yml --profile ai exec nexus-ai ollama pull all-minilm
+```
 
-### [Dockerfile](Dockerfile)
+Use the traffic and chaos overlays only on an isolated local stack. They bind the edge to loopback and require different generated worker keys. Replica and sharding Compose files remain standalone database experiments. See [deployment and security notes](docs/deployment-security.md) for existing volumes, network exposure and certificate reload.
 
-- Uses `node:22-alpine` for a small production image.
-- Installs build tools for native npm modules.
-- Runs `npm ci --omit=dev` for deterministic production installs.
-- Exposes port `3000` for the Node.js app.
-- Includes a container health check against `/health`.
+## API and events
 
-### [docker-compose.yml](docker-compose.yml)
+| Path | Usage |
+|---|---|
+| `GET /health`, `/api/v1/health` | Gateway instance and dependency status |
+| `/catalog`, `/catalog/*`, `/api/v1/catalog/*` | Catalog compatibility and gateway routing |
+| `/api/v1/{auth,users,orders,payments}` | Proxy to configured upstreams. Protected registry routes require a gateway access JWT. |
+| `GET /api/v1/observability/{health,topology,services,overview,instances,metrics,timeseries,traffic,rate-limits,cache}` | Administrator dashboards. Supported time ranges are `1h`, `6h`, and `24h`. |
+| `GET /api/v1/observability/{requests,logs,database}` | Administrator request records, logs and database summaries |
+| `POST /api/v1/observability/assistant` | Administrator NDJSON stream. JSON fields are `question`, optional `history`, `node` and `range`. |
+| `/api/v1/observability/traffic-lab/*`, `/api/v1/observability/chaos/*` | Administrator access on explicitly enabled local lab stacks |
+| `/metrics`, `/api/v1/metrics` | Prometheus scrape routes on private gateway containers |
 
-- Defines the `gateway`, `api1`, and `api2` app containers from the same image.
-- Uses `mongodb_data` and `redis_data` named volumes for persistent data.
-- Splits traffic across `frontend` and `backend` networks.
-- Applies `restart: unless-stopped` to all services for production resilience.
-- Adds health checks for the app tier, MongoDB, Redis, and Nginx.
+The relay accepts WebSocket-only Socket.IO at `/telemetry/socket.io/`. Connect using `auth: { token }` and emit `telemetry:subscribe` with `{ services: ["catalog"] }` or an empty list. `telemetry:events` carries `{ replay, events }`, and clients acknowledge batches. Health transitions use the same version and event ID scheme with `destinationNode`, `previousStatus` and `status`. Request events include the following fields.
 
-### [docker/nginx/default.conf](docker/nginx/default.conf)
+```json
+{
+  "version": 1,
+  "eventId": "4bd29c89-e28a-43ee-83a8-37815ecb5db3",
+  "requestId": "0f684bfd-c80e-4eed-893e-c193d6c44f68",
+  "timestamp": 1796737200000,
+  "type": "proxy.completed",
+  "sequence": 3,
+  "gatewayInstance": "gateway",
+  "service": "catalog",
+  "method": "GET",
+  "route": "/api/v1/catalog",
+  "stage": "proxy",
+  "sourceNode": "catalog",
+  "destinationNode": "gateway",
+  "statusCode": 200,
+  "durationMs": 12.4
+}
+```
 
-- Declares the upstream pool for `gateway`, `api1`, and `api2`.
-- Uses Nginx round robin by default.
-- Enables failover with `max_fails`, `fail_timeout`, and `proxy_next_upstream`.
-- Proxies public traffic to the Node.js containers.
-- Exposes an Nginx health endpoint at `/nginx-health`.
+See the [observability API and evidence notes](docs/nexus-observability.md) and the [protocol validator](src/modules/telemetry/protocol.js) for field constraints.
 
-### MongoDB Topologies
+## Demonstration workflow
 
-- [docker-compose.mongo-replica.yml](docker-compose.mongo-replica.yml) defines a three-node MongoDB replica set with one primary and two secondaries.
-- [docker-compose.mongo-sharded.yml](docker-compose.mongo-sharded.yml) defines a sharded cluster with a config server replica set, two shard replica sets, and a `mongos` router.
-- [docker/mongo/replica/init-replica.js](docker/mongo/replica/init-replica.js) initializes the replica set.
-- [docker/mongo/shard/init-sharding.js](docker/mongo/shard/init-sharding.js) initializes the sharded cluster, adds shards, enables sharding, and configures shard keys.
+1. Open the workspace and connect a monitoring token. Show the **Overview** and its sampling window.
+2. Open **3D infrastructure**, make several `GET /catalog` requests and follow the observed packets. Select Catalog to inspect its state and links.
+3. Open **Requests** to replay a captured trace. Compare a cache miss and hit using equivalent requests. Use **Rate limiting** to explain observed quota rejections.
+4. Open the assistant and ask which gateway received the most traffic or why a sampled response returned 429. Follow its metric, trace and topology references.
+5. In an isolated lab deployment, run a brief Catalog load test and show its recorded result. If the chaos overlay is enabled, show the health transition and recovery for an expiring experiment.
 
-Replica set behavior:
+## Screenshots and historical performance
 
-- The primary accepts writes.
-- Secondaries replicate the primary's oplog asynchronously.
-- If the primary fails, MongoDB elects a new primary from the voting members.
-- Clients connected with `retryWrites=true&w=majority` can continue after failover once a new primary is elected.
+![Grafana request rate during a recorded load test](Images/Request-rate.png)
 
-Read and write behavior:
+![Grafana latency during a recorded load test](Images/Latency.png)
 
-- Writes go to the primary.
-- Reads can be routed to the primary for strongly consistent data or to secondaries if the application chooses a secondary read preference.
-- Majority write concern waits for data to be replicated to a majority of voting members before acknowledging success.
+Additional captured dashboards show [CPU](Images/CPU-Usage.png), [memory](Images/Memory.png) and [Redis usage](Images/Redis%20Usage.png). The Playwright workflow captures the Nexus landing page as a run artifact.
 
-Replication internals:
+| Recorded workload | Requests/s | P95 | Reported error rate |
+|---|---:|---:|---:|
+| [100 virtual users](performance/reports/100-users.md) | 829.82 | 44.40 ms | 0.00% |
+| [500 virtual users](performance/reports/500-users.md) | 1,083.47 | 678.55 ms | 0.00% |
+| [1,000 virtual users](performance/reports/1000-users.md) | 1,072.40 | 481.59 ms | 21.17% |
 
-- The primary appends operations to the oplog.
-- Secondaries tail the oplog and apply operations in order.
-- Heartbeats monitor member health and trigger elections when needed.
+These are historical gateway runs. The Phase 9 telemetry A/B workflow alternates three runs in each mode on the same stack, reports median P95, P99, throughput and error rate, and publishes all raw summaries. See the [performance runbook](performance/README.md) and [implementation report](docs/phase-9-verification.md).
 
-Sharding behavior:
+## Verification
 
-- The shard key decides data distribution.
-- The config server stores cluster metadata and chunk placement.
-- `mongos` routes queries to the correct shard based on metadata.
-- Chunk migration moves chunks between shards when balancing is needed.
+```bash
+npm ci
+npm --prefix frontend ci
+npm run check
+npm test
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+node performance/in-process-telemetry.js
+```
 
-Chunk migration and balancing:
+Set `NEXUS_TEST_REDIS_URL` to enable the real Redis transport test. CI runs that test, Socket.IO integration, the Compose deployment, Playwright and the networked k6 regression. `npm audit` in both package directories checks locked dependencies.
 
-- MongoDB splits data into chunks for each shard key range.
-- The balancer moves chunks from overloaded shards to underloaded shards.
-- `mongos` and the config servers coordinate routing metadata so queries reach the right shard.
+To run the browser suite locally, install the test runner with `npm --prefix frontend install --no-save --package-lock=false @playwright/test@1.58.2`, then run `npx playwright install chromium` from `frontend/`. Start the Compose stack and set `NEXUS_E2E_TOKEN` to a freshly issued operator token before running `npm --prefix frontend run test:e2e` from the repository root.
 
-The replica-set stack is the simplest production option for high availability, while the sharded stack is the horizontal scaling option for very large datasets.
+## Security and limitations
 
-### Container Roles
+Redis, MongoDB, the relay and worker ports are private. Grafana and Prometheus are bound to loopback. The assistant has no infrastructure write tools. Logs retain bounded operational fields. Telemetry is sampled and best effort, and a dropped request record or event makes some diagnoses inconclusive. An upstream only has a real health status after a valid probe. The production Compose deployment remains single-host. The separate database experiments require their own authentication and network design before any production use.
 
-- `gateway` is the primary API gateway container.
-- `api1` and `api2` are horizontally scaled application containers using the same production image.
-- `redis` backs distributed caching and rate limiting.
-- `mongodb` stores persistent application data and logs.
-- `nginx` is the public entrypoint and load balancer.
+See the [security review](docs/deployment-security.md) for the controls, the known build-tool advisory and outstanding live checks.
 
-## Monitoring
+## Author
 
-The gateway exposes Prometheus metrics at `/metrics` and `/api/v1/metrics`.
-
-Tracked metrics include:
-
-- CPU
-- Memory
-- Requests
-- Latency
-- Blocked Requests
-- Cache Hit
-- Cache Miss
-- Redis Operations
-
-## Performance Testing
-
-Load-testing scripts live under [performance/k6](performance/k6).
-
-They cover four traffic profiles:
-
-- 100 users
-- 500 users
-- 1000 users
-- 5000 users
-
-Each script measures latency, throughput, error rate, and blocked requests, then writes a markdown summary and raw JSON to [performance/reports](performance/reports).
-
-Run them through Docker with the official k6 image if k6 is not installed locally. See [performance/README.md](performance/README.md) for the exact commands.
-
-Prometheus scrapes the app containers, and Grafana renders a dashboard with:
-
-- Request Rate
-- Latency
-- Blocked Requests
-- Redis Usage
-- Memory
-- CPU
-- API Usage
-
-### Prometheus
-
-- [docker/prometheus/prometheus.yml](docker/prometheus/prometheus.yml) defines scrape jobs for the app containers.
-
-### Grafana
-
-- [docker/grafana/provisioning/datasources/datasource.yml](docker/grafana/provisioning/datasources/datasource.yml) connects Grafana to Prometheus.
-- [docker/grafana/provisioning/dashboards/dashboard.yml](docker/grafana/provisioning/dashboards/dashboard.yml) loads dashboards from disk.
-- [docker/grafana/dashboards/gateway-dashboard.json](docker/grafana/dashboards/gateway-dashboard.json) defines the gateway overview dashboard.
-
-Grafana is available on port `3001` with the default credentials `admin` / `admin123`.
-
-### Metrics Meaning
-
-- `gateway_http_requests_total` counts all requests by method, route, status, and instance.
-- `gateway_http_request_latency_ms` measures request latency.
-- `gateway_blocked_requests_total` counts rate-limit blocks and related guard failures.
-- `gateway_cache_requests_total` records cache hits and misses.
-- `gateway_redis_operations_total` tracks Redis command usage.
-- `gateway_process_memory_bytes` exposes process memory usage.
-- `gateway_process_cpu_percent` measures process CPU time as a percentage of one logical CPU over the sampling interval.
-
-### Configuration Notes
-
-- Prometheus scrapes `gateway`, `api1`, and `api2` on port `3000`.
-- Grafana reads dashboard JSON files from the mounted provisioning directory.
-- The dashboard is intentionally minimal and production-friendly so it can be expanded with service-specific panels later.
-
-## Query Notes
-
-Prometheus query examples:
-
-- Request rate: `sum(rate(gateway_http_requests_total[5m])) by (method)`
-- p95 latency: `histogram_quantile(0.95, sum(rate(gateway_http_request_latency_ms_bucket[5m])) by (le, route))`
-- Blocked requests: `sum(rate(gateway_blocked_requests_total[5m])) by (reason)`
-- Redis usage: `sum(rate(gateway_redis_operations_total[5m])) by (operation)`
-
-## Health Check
-
-`GET /health` and `GET /api/v1/health` return application and dependency status in the gateway envelope.
-
-## Request Logging
-
-Every request is logged centrally with these fields:
-
-- IP
-- Method
-- URL
-- Status
-- Latency
-- Response Time
-- User
-- Timestamp
-- Request ID
-
-Logs are written to the console, `logs/combined.log`, `logs/error.log`, and MongoDB.
-
-Log APIs are available to admins:
-
-- `GET /logs`
-- `GET /logs/:id`
-
-Filtering supports fields such as `level`, `type`, `method`, `status`, `user`, `ip`, `requestId`, `route`, `service`, `url`, `startDate`, `endDate`, `page`, and `limit`.
-
-## Cache Layer
-
-The gateway caches upstream GET responses in Redis using hashes so each cache entry keeps the body, headers, status code, and metadata together. Each entry has a TTL and is keyed by service, method, user identity, URL, and normalized query string.
-
-Cache behavior:
-
-- `X-Cache: HIT` when the response is served from Redis
-- `X-Cache: MISS` when the gateway fetches from an upstream service
-- `X-Cache-Key` exposes the cache key used for the request
-- `X-Cache-TTL-Remaining` shows the remaining lifetime on cache hits
-
-Mutating requests can invalidate cached GET entries for the same service and user scope.
-
-## MongoDB Optimization
-
-The app now uses targeted indexes on the hottest query paths:
-
-- `User` uses a compound index on `{ role: 1, isActive: 1, createdAt: -1 }`
-- `RefreshToken` uses a TTL index on `expiresAt`, plus a compound index on `{ user: 1, revokedAt: 1, createdAt: -1 }`
-- `Log` uses a compound index on `{ service: 1, status: 1, timestamp: -1 }` and an additional user timeline index on `{ user: 1, timestamp: -1 }`
-
-Index selection follows the rule of matching equality filters first, then sort fields, then broader access patterns used by admin reporting and gateway lookups. The TTL index is for automatic cleanup, unique indexes prevent duplicate identities and sessions, and compound indexes reduce document scans for multi-field queries.
-
-Performance demo APIs:
-
-- `GET /optimization/users`
-- `GET /optimization/logs`
-
-Both endpoints return `executionStats` from `explain()` for an indexed query and a less selective comparison query so you can see `executionTimeMillis`, `totalKeysExamined`, and `totalDocsExamined` side by side.
-
-Query optimization in this project means choosing indexes that match actual query shape, sort order, and cardinality. Good index choices reduce collection scans, lower the number of examined documents, and keep admin/reporting queries predictable as data grows.
-
-## Rate Limiting
-
-The gateway uses Redis so rate limits are shared across replicas instead of resetting in process memory. Memory-based counters break when the gateway scales horizontally, restarts, or runs behind multiple instances. Redis gives every gateway instance a consistent, low-latency source of truth.
-
-The limiter supports these algorithms through `RATE_LIMIT_ALGORITHM`:
-
-- `fixed-window`
-- `sliding-window`
-- `token-bucket`
-
-The default policy is `100` requests per minute, and each user gets an isolated limit key. Authenticated requests are keyed by JWT subject; anonymous requests fall back to the client IP.
-
-Blocked requests return `429 Too Many Requests` and include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `Retry-After` headers.
-
-## Gateway Routing
-
-The gateway forwards requests from the versioned API prefix to backend services configured through environment variables.
-
-- `POST /api/v1/auth/*` forwards to the auth service.
-- `/api/v1/users/*` forwards to the user service and requires a valid JWT.
-- `/api/v1/catalog/*` forwards to the catalog service.
-- `/api/v1/orders/*` forwards to the order service and requires a valid JWT.
-- `/api/v1/payments/*` forwards to the payment service and requires a valid JWT.
-- `/catalog` is preserved as a legacy alias at the edge and redirects to `/api/v1/catalog`.
-
-Protected routes validate the access token locally before the request is proxied upstream.
-
-## File Guide
-
-### Root files
-
-- [package.json](package.json) defines project metadata, runtime dependencies, and scripts.
-- [.env.example](.env.example) documents every environment variable the app expects.
-- [.gitignore](.gitignore) excludes local and generated files from source control.
-- [.dockerignore](.dockerignore) keeps the Docker build context small and clean.
-- [Dockerfile](Dockerfile) builds the application image for production.
-- [docker-compose.yml](docker-compose.yml) runs the app, MongoDB, Redis, and Nginx together.
-- [package-lock.json](package-lock.json) pins the exact dependency graph produced by `npm install`.
-
-### Nginx
-
-- [docker/nginx/default.conf](docker/nginx/default.conf) proxies external traffic to the Node.js app, defines round-robin upstreams, and configures failover behavior.
-
-### Application bootstrap
-
-- [src/server.js](src/server.js) connects dependencies, starts the HTTP server, and handles shutdown.
-- [src/app.js](src/app.js) creates and configures the Express application.
-
-### Configuration
-
-- [src/config/env.js](src/config/env.js) loads and validates environment variables.
-- [src/config/logger.js](src/config/logger.js) provides the structured logger.
-- [src/config/mongo.js](src/config/mongo.js) manages the MongoDB connection lifecycle.
-- [src/config/redis.js](src/config/redis.js) manages the Redis connection lifecycle.
-
-### Shared building blocks
-
-- [src/common/errors/app-error.js](src/common/errors/app-error.js) defines the application error type.
-- [src/common/errors/error-handler.js](src/common/errors/error-handler.js) normalizes errors into API responses.
-- [src/common/errors/not-found.js](src/common/errors/not-found.js) returns a consistent 404 error.
-- [src/common/middleware/request-id.js](src/common/middleware/request-id.js) attaches a correlation id to each request.
-- [src/common/security/jwt.js](src/common/security/jwt.js) exposes JWT signing and verification helpers.
-
-### Logging
-
-- [src/modules/logging/models/log.model.js](src/modules/logging/models/log.model.js) stores structured request log documents in MongoDB.
-- [src/modules/logging/services/log.service.js](src/modules/logging/services/log.service.js) writes and queries log records.
-- [src/modules/logging/middleware/request-logger.middleware.js](src/modules/logging/middleware/request-logger.middleware.js) captures request metadata with Morgan and persists it.
-- [src/modules/logging/controllers/log.controller.js](src/modules/logging/controllers/log.controller.js) exposes log list and detail endpoints.
-- [src/modules/logging/routes/log.routes.js](src/modules/logging/routes/log.routes.js) protects and validates the log APIs.
-
-### Gateway
-
-- [src/gateway/config/service-registry.js](src/gateway/config/service-registry.js) declares the upstream services the gateway can route to.
-- [src/gateway/middleware/jwt-validation.middleware.js](src/gateway/middleware/jwt-validation.middleware.js) validates access tokens on protected routes.
-- [src/gateway/middleware/rate-limiter.middleware.js](src/gateway/middleware/rate-limiter.middleware.js) implements the Redis-backed rate-limit hook.
-- [src/gateway/middleware/cache.middleware.js](src/gateway/middleware/cache.middleware.js) adds the Redis-backed cache middleware for GET requests.
-- [src/gateway/cache/cache.service.js](src/gateway/cache/cache.service.js) stores, reads, and invalidates Redis hash cache entries.
-- [src/gateway/cache/cache-key.service.js](src/gateway/cache/cache-key.service.js) builds normalized cache keys.
-- [src/gateway/rate-limit/rate-limit.service.js](src/gateway/rate-limit/rate-limit.service.js) resolves the strategy and builds per-user Redis keys.
-
-### MongoDB Optimization
-
-- [src/modules/optimization/services/mongo-optimization.service.js](src/modules/optimization/services/mongo-optimization.service.js) compares indexed and non-indexed query plans.
-- [src/modules/optimization/controllers/mongo-optimization.controller.js](src/modules/optimization/controllers/mongo-optimization.controller.js) exposes the performance demo APIs.
-- [src/modules/optimization/routes/mongo-optimization.routes.js](src/modules/optimization/routes/mongo-optimization.routes.js) protects the optimization endpoints for admin users.
-- [src/gateway/rate-limit/rate-limit.factory.js](src/gateway/rate-limit/rate-limit.factory.js) selects the configured algorithm.
-- [src/gateway/rate-limit/strategies/fixed-window.strategy.js](src/gateway/rate-limit/strategies/fixed-window.strategy.js) implements the fixed-window algorithm.
-- [src/gateway/rate-limit/strategies/sliding-window.strategy.js](src/gateway/rate-limit/strategies/sliding-window.strategy.js) implements the sliding-window algorithm.
-- [src/gateway/rate-limit/strategies/token-bucket.strategy.js](src/gateway/rate-limit/strategies/token-bucket.strategy.js) implements the token-bucket algorithm.
-- [src/gateway/middleware/proxy.middleware.js](src/gateway/middleware/proxy.middleware.js) forwards requests upstream and formats successful JSON responses.
-- [src/gateway/routes/gateway.routes.js](src/gateway/routes/gateway.routes.js) assembles the gateway middleware pipeline.
-
-### Modules
-
-- [src/modules/health/health.controller.js](src/modules/health/health.controller.js) handles health requests.
-- [src/modules/health/health.routes.js](src/modules/health/health.routes.js) defines the health endpoints.
-- [src/modules/health/health.service.js](src/modules/health/health.service.js) computes dependency and uptime status.
-
-### Authentication module
-
-- [src/modules/auth/models/user.model.js](src/modules/auth/models/user.model.js) defines the user document shape.
-- [src/modules/auth/models/refresh-token.model.js](src/modules/auth/models/refresh-token.model.js) stores hashed refresh-token sessions.
-- [src/modules/auth/services/auth.service.js](src/modules/auth/services/auth.service.js) handles register, login, refresh, logout, and current-user logic.
-- [src/modules/auth/controllers/auth.controller.js](src/modules/auth/controllers/auth.controller.js) translates HTTP requests into auth service calls.
-- [src/modules/auth/routes/auth.routes.js](src/modules/auth/routes/auth.routes.js) remains available as supporting auth module code.
-- [src/modules/auth/middlewares/auth.middleware.js](src/modules/auth/middlewares/auth.middleware.js) remains available for module-level auth flows.
-- [src/modules/auth/validators/auth.validator.js](src/modules/auth/validators/auth.validator.js) validates register, login, and refresh payloads.
-
-### Routing
-
-- [src/routes/index.js](src/routes/index.js) mounts the health, gateway, and log routes.
-
-## Notes
-
-- JWT support is included through shared utilities and environment configuration so later auth phases can plug in cleanly.
-- The structure is intentionally modular so new microservices or bounded contexts can be added under `src/modules/` without changing the bootstrapping pattern.
-- The logging module uses Winston for application transports and Morgan for HTTP request capture.
-
-Phase 4 live request telemetry uses Redis Pub/Sub and a dedicated Socket.IO relay. See [Nexus setup and verification](frontend/README.md#phase-4-live-telemetry).
-
-
-## Made by 
 Nityam Pal

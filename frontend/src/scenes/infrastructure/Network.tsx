@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react"
-import { useFrame } from "@react-three/fiber"
+import { useFrame, useThree } from "@react-three/fiber"
 import {
   BufferAttribute, Color, DynamicDrawUsage, InstancedMesh, Object3D, QuadraticBezierCurve3, Vector3,
 } from "three"
@@ -30,12 +30,22 @@ function Packets({ links, curves, capacity, source }: PacketsProps) {
   const pool = useMemo(() => new PacketPool(links, capacity), [links, capacity])
   const transform = useMemo(() => new Object3D(), [])
   const color = useMemo(() => new Color(), [])
+  const invalidate = useThree((state) => state.invalidate)
 
   useLayoutEffect(() => {
     mesh.current.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.current.count = 0
-    return source.subscribe((event) => pool.accept(event, performance.now()))
-  }, [pool, source])
+    const unsubscribe = source.subscribe((event) => {
+      pool.accept(event, performance.now())
+      if (!document.hidden) invalidate()
+    })
+    const refresh = () => { if (!document.hidden) invalidate() }
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      unsubscribe()
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [pool, source, invalidate])
 
   useFrame(() => {
     const target = mesh.current
@@ -67,6 +77,7 @@ function Packets({ links, curves, capacity, source }: PacketsProps) {
       target.instanceMatrix.needsUpdate = true
       if (target.instanceColor) target.instanceColor.needsUpdate = true
     }
+    if (used && !document.hidden) invalidate()
   })
 
   return (

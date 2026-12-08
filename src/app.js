@@ -14,19 +14,12 @@ const { gatewayOffline } = require('./modules/chaos/faults');
 const { enabled: chaosEnabled, gateways } = require('./modules/chaos/config');
 const { servicesByRoute } = require('./modules/telemetry/protocol');
 const { canonicalRoute } = require('./modules/monitoring/route-label');
-
-function createCorsOrigin(originValue) {
-  if (!originValue || originValue === '*') {
-    return true;
-  }
-
-  return originValue.split(',').map((value) => value.trim());
-}
+const { allowedOrigins } = require('./modules/telemetry/authorization');
 
 const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+app.set('trust proxy', env.trustProxy);
 
 app.use((req, res, next) => {
   res.setHeader('x-api-server', env.instanceName);
@@ -39,10 +32,10 @@ app.use((req, res, next) => {
   next();
 });
 app.use(helmet());
-app.use(cors({ origin: createCorsOrigin(env.corsOrigin) }));
+app.use(cors({ origin: [...allowedOrigins(env.corsOrigin)] }));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '1mb', parameterLimit: 100 }));
 app.use(monitoringMiddleware);
 app.use(requestLoggerMiddleware);
 

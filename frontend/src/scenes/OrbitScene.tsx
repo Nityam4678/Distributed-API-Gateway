@@ -239,7 +239,7 @@ function Scene(props: SceneProps) {
 export default function OrbitScene({ fallback, ...props }: SceneProps & { fallback: ReactNode }) {
   return (
     <Canvas
-      frameloop={props.traffic && props.links.length ? "always" : "demand"}
+      frameloop="demand"
       gl={{ antialias: props.quality === "Economy", powerPreference: "high-performance" }}
       dpr={1}
       fallback={fallback}

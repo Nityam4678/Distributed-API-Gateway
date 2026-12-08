@@ -193,6 +193,9 @@ function attachRelay(io, { authorize, revalidate, redisReady, now = Date.now }) 
       clearInterval(delivery);
       clearInterval(heartbeat);
       clearInterval(permissions);
+      pending.length = 0;
+      recent.clear();
+      for (const { socket } of clients) socket.disconnect(true);
     }
   };
 }

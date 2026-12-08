@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { randomBytes, randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID, createHmac } = require('node:crypto');
 const { createRequire } = require('node:module');
 const { once } = require('node:events');
 const http = require('node:http');
@@ -16,7 +16,8 @@ Object.assign(process.env, {
   TELEMETRY_ENABLED: 'true',
   TELEMETRY_SAMPLE_RATE: '1',
   CACHE_ENABLED: 'true',
-  RATE_LIMIT_ENABLED: 'true'
+  RATE_LIMIT_ENABLED: 'true', TRAFFIC_LAB_ENABLED: 'true', TRAFFIC_LAB_LOCAL_ENV: 'true',
+  TRAFFIC_LAB_KEY: randomBytes(32).toString('hex')
 });
 
 const { sanitizeEvent, batchSize, channel, path } = require('../src/modules/telemetry/protocol');
@@ -259,7 +260,8 @@ test('gateway middleware emits observed fall-through, terminal, rejection, and a
   assert.deepEqual((await call('catalog/miss')).types,
     ['request.received', 'rate_limit.allowed', 'cache.miss', 'proxy.started', 'proxy.completed', 'request.completed']);
   assert.ok((await call('catalog/cache-error')).types.includes('cache.error'));
-  assert.deepEqual(await call('catalog/limit', { 'x-load-test-id': 'blocked' }), {
+  const proof = createHmac('sha256', process.env.TRAFFIC_LAB_KEY).update('nexus-rate-limit:blocked').digest('hex');
+  assert.deepEqual(await call('catalog/limit', { 'x-load-test-id': 'blocked', 'x-nexus-lab-proof': proof }), {
     status: 429, types: ['request.received', 'rate_limit.blocked', 'request.completed']
   });
   assert.equal(events.at(-1).stage, 'rate_limit');

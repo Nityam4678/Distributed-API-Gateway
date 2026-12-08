@@ -36,13 +36,19 @@ services:
       nginx:
         condition: service_healthy
     healthcheck:
-      disable: true
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:3300/health']
+      interval: 15s
+      timeout: 3s
+      retries: 5
     init: true
     restart: unless-stopped
     stop_grace_period: 6s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
     volumes: [chaos_state:/chaos]
     networks: [chaos_private]
 

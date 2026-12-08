@@ -1,0 +1,20 @@
+services:
+  gateway:
+    environment: &tls_cors
+      CORS_ORIGIN: ${NEXUS_TLS_CORS_ORIGINS:-https://${NEXUS_PUBLIC_HOST:?Set the public DNS name}}
+  api1:
+    environment: *tls_cors
+  api2:
+    environment: *tls_cors
+  telemetry:
+    environment:
+      TELEMETRY_ALLOWED_ORIGINS: ${NEXUS_TLS_CORS_ORIGINS:-https://${NEXUS_PUBLIC_HOST:?Set the public DNS name}}
+  nginx:
+    environment:
+      NEXUS_PUBLIC_HOST: ${NEXUS_PUBLIC_HOST:?Set the public DNS name}
+    ports: !override ["80:80", "443:443"]
+    volumes: !override
+      - ./docker/nginx/nexus-upstreams.conf:/etc/nginx/conf.d/00-nexus-upstreams.conf:ro
+      - ./docker/nginx/nexus-routes.conf:/etc/nginx/nexus/routes.conf:ro
+      - ./docker/nginx/nexus-tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${NEXUS_TLS_DIR:?Set the certificate directory}:/etc/nginx/tls:ro

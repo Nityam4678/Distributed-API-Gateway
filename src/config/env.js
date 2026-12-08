@@ -39,6 +39,7 @@ const env = {
   port: parsePort(process.env.PORT),
   apiPrefix: process.env.API_PREFIX || '/api/v1',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  trustProxy: process.env.TRUST_PROXY_HOPS === '1' ? 1 : false,
   logLevel: process.env.LOG_LEVEL || (nodeEnv === 'production' ? 'info' : 'debug'),
   mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/distributed_api_gateway',
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
@@ -56,13 +57,9 @@ const env = {
   cacheTtlSeconds: parsePositiveInt(process.env.CACHE_TTL_SECONDS, '60'),
   cacheInvalidationEnabled: process.env.CACHE_INVALIDATION_ENABLED !== 'false',
   instanceName: process.env.INSTANCE_NAME || 'api-server',
-  jwtSecret: process.env.JWT_SECRET || (nodeEnv === 'production' ? undefined : 'dev-only-jwt-secret'),
+  jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d'
 };
-
-if (!env.jwtSecret) {
-  throw new Error('JWT_SECRET is required in production');
-}
 
 module.exports = env;

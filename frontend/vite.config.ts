@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-    server: { proxy: {
+    server: { host: "127.0.0.1", strictPort: true, proxy: {
       [prefix + "/observability"]: { target: env.GATEWAY_PROXY_TARGET || "http://127.0.0.1:3000" },
       "/telemetry/socket.io/": { target: env.TELEMETRY_PROXY_TARGET || "http://127.0.0.1:80", ws: true },
     } },

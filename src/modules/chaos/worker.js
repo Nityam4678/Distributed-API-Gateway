@@ -8,6 +8,7 @@ function createWorker(experiments) {
   const app = express();
   const secret = Buffer.from(key);
   app.disable('x-powered-by');
+  app.get('/health', (_req, res) => res.sendStatus(enabled ? 200 : 503));
   app.use((req, res, next) => {
     const candidate = Buffer.from(req.get('x-nexus-chaos-key') || '');
     const actor = req.get('x-nexus-actor');

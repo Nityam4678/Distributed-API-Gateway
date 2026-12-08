@@ -8,50 +8,9 @@ const { stampLabResponse, isLabEcho } = require('../../modules/traffic-lab/obser
 const { enabled: chaosEnabled, gateways } = require('../../modules/chaos/config');
 const { circuitBreaker, timeoutMs } = require('../../modules/chaos/resilience');
 
-const UPSTREAM_BODY_LOG_LIMIT = 4096;
-
-function resolveTargetUrl(service, req) {
-  const base = String(service.target || '').replace(/\/$/, '');
-  const path = req.url || '/';
-
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
-}
-
-function formatUpstreamBodyForLog(responseBuffer) {
-  if (!responseBuffer || !responseBuffer.length) {
-    return '';
-  }
-
-  const text = responseBuffer.toString('utf8');
-
-  if (text.length <= UPSTREAM_BODY_LOG_LIMIT) {
-    return text;
-  }
-
-  return `${text.slice(0, UPSTREAM_BODY_LOG_LIMIT)}…[truncated]`;
-}
-
-function logProxyFailure({
-  message,
-  error,
-  service,
-  req,
-  targetUrl,
-  upstreamStatusCode,
-  upstreamBody
-}) {
-  logger.error({
-    err: error,
-    stack: error?.stack,
-    service: service.name,
-    target: service.target,
-    targetUrl,
-    upstreamStatusCode,
-    upstreamResponseBody: upstreamBody,
-    requestId: req.requestId || req.id,
-    method: req.method,
-    path: req.url
-  }, message);
+function logProxyFailure({ message, error, service, req, upstreamStatusCode }) {
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : undefined;
+  logger.error(message, { code, service: service.name, upstreamStatusCode, requestId: req.requestId, method: req.method });
 }
 
 function createGatewayProxy(service) {
@@ -62,6 +21,7 @@ function createGatewayProxy(service) {
     changeOrigin: true,
     ws: true,
     xfwd: true,
+    proxyTimeout: 30_000,
     selfHandleResponse: true,
     // Keep the default proxy error response after observing the failure.
     plugins: [errorResponsePlugin],
@@ -79,6 +39,9 @@ function createGatewayProxy(service) {
         }, timeoutMs);
         const echo = service.name === 'catalog' && isLabEcho(req);
         if (echo) proxyReq.removeHeader('authorization');
+        for (const header of ['x-gateway-subject', 'x-gateway-role', 'x-gateway-email', 'x-nexus-lab-proof']) {
+          proxyReq.removeHeader(header);
+        }
         proxyReq.setHeader('x-request-id', req.requestId || req.id);
         proxyReq.setHeader('x-gateway-service', service.name);
 
@@ -91,11 +54,9 @@ function createGatewayProxy(service) {
         fixRequestBody(proxyReq, req);
       },
       proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
-        const targetUrl = resolveTargetUrl(service, req);
         const upstreamStatusCode = proxyRes.statusCode || 200;
         req[attempt]?.complete(upstreamStatusCode < 500);
         proxyResponse(req, service.name, upstreamStatusCode);
-        const upstreamBodyForLog = formatUpstreamBodyForLog(responseBuffer);
         const contentType = String(proxyRes.headers['content-type'] || '');
         const requestId = req.requestId || req.id;
 
@@ -119,14 +80,15 @@ function createGatewayProxy(service) {
               error: parseError,
               service,
               req,
-              targetUrl,
               upstreamStatusCode,
-              upstreamBody: upstreamBodyForLog
             });
             return responseBuffer;
           }
 
-          if (req.method === 'GET' && req.cacheContext && (!breaker || upstreamStatusCode < 500)) {
+          const cacheControl = String(proxyRes.headers['cache-control'] || '');
+          const vary = String(proxyRes.headers.vary || '').toLowerCase().split(',').map((value) => value.trim());
+          if (req.cacheContext && upstreamStatusCode >= 200 && upstreamStatusCode < 300 && !proxyRes.headers['set-cookie'] &&
+              !/\b(?:private|no-cache|no-store)\b/i.test(cacheControl) && vary.every((value) => !value || value === 'accept-encoding')) {
             try {
               await setCachedResponse(req.cacheContext, {
                 statusCode: upstreamStatusCode,
@@ -141,9 +103,7 @@ function createGatewayProxy(service) {
                 error: cacheError,
                 service,
                 req,
-                targetUrl,
                 upstreamStatusCode,
-                upstreamBody: upstreamBodyForLog
               });
             }
           }
@@ -162,9 +122,7 @@ function createGatewayProxy(service) {
                 error: invalidateError,
                 service,
                 req,
-                targetUrl,
                 upstreamStatusCode,
-                upstreamBody: upstreamBodyForLog
               });
             }
           }
@@ -178,7 +136,7 @@ function createGatewayProxy(service) {
               meta: {
                 service: service.name,
                 upstreamStatusCode,
-                target: service.target
+                ...(env.nodeEnv !== 'production' && { target: service.target })
               }
             }));
           } catch (transformError) {
@@ -187,9 +145,7 @@ function createGatewayProxy(service) {
               error: transformError,
               service,
               req,
-              targetUrl,
               upstreamStatusCode,
-              upstreamBody: upstreamBodyForLog
             });
             return responseBuffer;
           }
@@ -199,25 +155,20 @@ function createGatewayProxy(service) {
             error,
             service,
             req,
-            targetUrl,
             upstreamStatusCode,
-            upstreamBody: upstreamBodyForLog
           });
           return responseBuffer;
         }
       })
     },
     onError(error, req, res) {
-      const targetUrl = resolveTargetUrl(service, req);
 
       logProxyFailure({
         message: 'Gateway proxy transport failed',
         error,
         service,
         req,
-        targetUrl,
         upstreamStatusCode: null,
-        upstreamBody: null
       });
 
       if (res.headersSent) {
@@ -232,8 +183,7 @@ function createGatewayProxy(service) {
         requestId: req.requestId || req.id,
         details: {
           service: service.name,
-          target: service.target,
-          targetUrl
+          ...(env.nodeEnv !== 'production' && { target: service.target })
         }
       }));
     }

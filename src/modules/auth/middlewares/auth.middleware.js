@@ -14,7 +14,7 @@ async function authenticate(req, next, monitoring) {
   } catch {
     return next(new AppError('Invalid or expired access token', 401));
   }
-  if (monitoring && (decoded.type === 'refresh' || !/^[a-f\d]{24}$/i.test(decoded.sub || ''))) {
+  if (!/^[a-f\d]{24}$/i.test(decoded.sub)) {
     return next(new AppError('An access token is required', 401));
   }
 

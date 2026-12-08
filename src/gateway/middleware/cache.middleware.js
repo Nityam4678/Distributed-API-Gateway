@@ -1,4 +1,5 @@
 const env = require('../../config/env');
+const { createHash } = require('node:crypto');
 const logger = require('../../config/logger');
 const { getCachedResponse } = require('../cache');
 const { recordCacheEvent, recordRedisError } = require('../../modules/monitoring');
@@ -7,7 +8,7 @@ const { stampLabResponse } = require('../../modules/traffic-lab/observations');
 
 function createCacheMiddleware(service) {
   return async function cacheMiddleware(req, res, next) { 
-    if (!env.cacheEnabled || req.method !== 'GET') {
+    if (!env.cacheEnabled || req.method !== 'GET' || req.get('cookie') || (req.get('authorization') && !req.gatewayAuth)) {
       req.observedCacheStatus = 'bypass';
       return next();
     }
@@ -19,11 +20,15 @@ function createCacheMiddleware(service) {
       method: req.method,
       originalUrl: req.originalUrl,
       query: req.query,
+      basePath: req.baseUrl || service.prefix,
       userId
     };
 
     try {
       const cached = await getCachedResponse(context);
+      if (typeof cached.cacheKey === 'string') {
+        res.setHeader('X-Cache-Key', createHash('sha256').update(cached.cacheKey).digest('hex'));
+      }
 
       if (cached.hit && cached.payload) {
         redisResult(req, 'cache.hit', cached.payload.statusCode);
@@ -36,7 +41,6 @@ function createCacheMiddleware(service) {
         });
 
         res.setHeader('X-Cache', 'HIT');
-        res.setHeader('X-Cache-Key', cached.cacheKey);
         res.setHeader('X-Cache-TTL-Remaining', String(cached.payload.ttlRemaining || 0));
 
         Object.entries(cached.payload.headers || {}).forEach(([name, value]) => {
@@ -59,7 +63,6 @@ function createCacheMiddleware(service) {
       });
 
       res.setHeader('X-Cache', 'MISS');
-      res.setHeader('X-Cache-Key', cached.cacheKey);
 
       return next();
     } catch (error) {

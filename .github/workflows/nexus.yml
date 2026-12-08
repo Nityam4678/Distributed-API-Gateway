@@ -1,0 +1,122 @@
+name: Nexus verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 5
+    env:
+      NEXUS_TEST_REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci && npm --prefix frontend ci
+      - run: npm run check && npm test
+      - run: npm --prefix frontend run lint && npm --prefix frontend test && npm --prefix frontend run build
+      - name: Dependency advisories
+        if: always()
+        run: |
+          npm audit --omit=dev --audit-level=high > backend-audit.txt & backend=$!
+          npm --prefix frontend audit --audit-level=high > frontend-audit.txt & frontend=$!
+          result=0
+          wait "$backend" || result=1
+          wait "$frontend" || result=1
+          cat backend-audit.txt frontend-audit.txt
+          exit "$result"
+
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate isolated deployment credentials
+        run: |
+          for key in JWT_SECRET MONGO_ADMIN_PASSWORD MONGO_APP_PASSWORD REDIS_PASSWORD GRAFANA_ADMIN_PASSWORD TRAFFIC_LAB_KEY NEXUS_CHAOS_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          echo 'RATE_LIMIT_ENABLED=false' >> "$GITHUB_ENV"
+      - name: Validate Compose profiles and overlays
+        env:
+          NEXUS_PUBLIC_HOST: nexus.example.test
+          NEXUS_TLS_DIR: ./docker/nginx
+        run: |
+          docker compose config --quiet
+          for overlay in tls traffic-lab chaos ai performance; do
+            docker compose -f docker-compose.yml -f "docker-compose.$overlay.yml" --profile '*' config --quiet
+          done
+          for layout in replica sharded; do
+            docker compose -f "docker-compose.mongo-$layout.yml" config --quiet
+          done
+      - run: docker compose up -d --build --wait --wait-timeout 150
+      - run: docker compose exec -T nginx nginx -t
+      - name: Install browser test dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false @playwright/test@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Test Nexus through Nginx
+        run: |
+          token=$(docker compose exec -T gateway node src/modules/observability/issue-token.js ci@nexus.test --create)
+          echo "::add-mask::$token"
+          NEXUS_E2E_TOKEN="$token" npm --prefix frontend run test:e2e
+      - name: Measure instrumentation overhead
+        run: |
+          mkdir -p benchmark-results
+          chmod a+w benchmark-results
+          for round in 1 2 3; do
+            modes='off on'
+            if [ "$round" -eq 2 ]; then modes='on off'; fi
+            for mode in $modes; do
+              enabled=false
+              if [ "$mode" = on ]; then enabled=true; fi
+              TELEMETRY_ENABLED="$enabled" docker compose up -d --wait --wait-timeout 75 --no-deps gateway api1 api2
+              docker compose -f docker-compose.yml -f docker-compose.performance.yml run --rm --no-deps -T \
+                -e NEXUS_BENCH_MODE="$mode" -e NEXUS_BENCH_ROUND="$round" k6-regression
+            done
+          done
+          node performance/compare-telemetry.js benchmark-results
+      - name: Validate the TLS edge
+        env:
+          NEXUS_PUBLIC_HOST: nexus.example.test
+          NEXUS_TLS_DIR: ${{ runner.temp }}/nexus-certificates
+        run: |
+          mkdir -p "$NEXUS_TLS_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=nexus.example.test' \
+            -addext 'subjectAltName=DNS:nexus.example.test' \
+            -out "$NEXUS_TLS_DIR/fullchain.pem" -keyout "$NEXUS_TLS_DIR/privkey.pem"
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --wait --wait-timeout 120
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml exec -T nginx nginx -t
+          curl --fail --silent --show-error --noproxy '*' --resolve nexus.example.test:443:127.0.0.1 \
+            --cacert "$NEXUS_TLS_DIR/fullchain.pem" https://nexus.example.test/health
+          curl --fail --silent --show-error --noproxy '*' --resolve nexus.example.test:80:127.0.0.1 \
+            -I http://nexus.example.test/health | grep -i '^Location: https://nexus.example.test/health'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexus-verification
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            benchmark-results/
+      - if: always()
+        run: docker compose down

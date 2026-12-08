@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "playwright test",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

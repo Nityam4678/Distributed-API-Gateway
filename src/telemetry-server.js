@@ -2,6 +2,7 @@ const http = require('node:http');
 const { Server } = require('socket.io');
 const env = require('./config/env');
 const logger = require('./config/logger');
+const { requireSigningSecret } = require('./common/security/jwt');
 const { connectMongo, disconnectMongo } = require('./config/mongo');
 const { getHealth } = require('./modules/observability/services/health');
 const { createTelemetryConnection } = require('./modules/telemetry/redis');
@@ -10,6 +11,7 @@ const { attachRelay } = require('./modules/telemetry/relay');
 const { statusObserver } = require('./modules/telemetry/health-observer');
 const { channel, path } = require('./modules/telemetry/protocol');
 
+requireSigningSecret();
 const origins = allowedOrigins(process.env.TELEMETRY_ALLOWED_ORIGINS || 'http://localhost,http://localhost:5173,http://127.0.0.1:5173');
 const port = Number(process.env.TELEMETRY_PORT || 3100);
 const subscriber = createTelemetryConnection();

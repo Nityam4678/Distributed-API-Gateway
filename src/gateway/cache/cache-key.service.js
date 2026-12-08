@@ -1,29 +1,18 @@
-// Without normalization:
-// /products?page=2&sort=price
-// and /products?sort=price&page=2
+const { createHash } = require('node:crypto');
+
+const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 function normalizeQuery(query = {}) {
-  return Object.entries(query)
-    .filter(([, value]) => value !== undefined && value !== null && value !== '')
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(',') : String(value)}`)
-    .join('&');
+  return Object.entries(query).sort(([left], [right]) => left.localeCompare(right));
 }
 
-//buildCacheKey return  gateway:cache:catalog:GET:123:/products?page=2
-function buildCacheKey({ serviceName, method, originalUrl, query = {}, userId = 'anonymous' }) {
-  const normalizedQuery = normalizeQuery(query);
-  const querySegment = normalizedQuery ? `?${normalizedQuery}` : '';
-
-  return `gateway:cache:${serviceName}:${method.toUpperCase()}:${userId}:${originalUrl}${querySegment}`;
-}
-// buildCachePrefix return gateway:cache:catalog:GET:123:/products
 function buildCachePrefix({ serviceName, userId = 'anonymous', method = 'GET', basePath = '' }) {
-  return `gateway:cache:${serviceName}:${method.toUpperCase()}:${userId}:${basePath}`;
+  return `gateway:cache:${serviceName}:${method.toUpperCase()}:v2:${digest(userId)}:${basePath.toLowerCase()}:`;
 }
 
-module.exports = {
-  buildCacheKey,
-  buildCachePrefix,
-  normalizeQuery
-};
+function buildCacheKey({ serviceName, method, originalUrl, query = {}, userId = 'anonymous', basePath = '' }) {
+  const prefix = buildCachePrefix({ serviceName, method, userId, basePath });
+  return prefix + digest(JSON.stringify([originalUrl, normalizeQuery(query)]));
+}
+
+module.exports = { buildCacheKey, buildCachePrefix };

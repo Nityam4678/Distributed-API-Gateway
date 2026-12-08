@@ -9,7 +9,7 @@ import { PageHead } from "../components/telemetry"
 import { byId, statusColors, type ComponentNode } from "../scenes/infrastructure/graph"
 import { InfrastructureMap } from "../scenes/infrastructure/InfrastructureMap"
 import { useMonitoringSession } from "../stores/monitoringSession"
-import { chaosRequest, scenarios, type ChaosConfig, type Experiment, type Measurement, type Phase, type Scenario, type Selection } from "../services/chaos"
+import { chaosRequest, scenarios, type ChaosConfig, type Experiment, type Measurement, type Scenario, type Selection } from "../services/chaos"
 import type { Edge, NodeId, Status } from "../types/telemetry"
 import "./infrastructure.css"
 

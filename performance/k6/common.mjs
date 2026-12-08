@@ -1,6 +1,7 @@
 import http from 'k6/http';
 import { sleep } from 'k6';
 import { Counter } from 'k6/metrics';
+import crypto from 'k6/crypto';
 
 http.setResponseCallback(http.expectedStatuses({ min: 200, max: 299 }, 429));
 
@@ -44,6 +45,14 @@ function getTargetPath() {
 function getLoadTestIdentity() {
   if (lab) return `nexus-lab-${__ENV.LOAD_TEST_ID}-${__VU}`;
   return __ENV.LOAD_TEST_ID || `k6-vu-${__VU}`;
+}
+
+function loadTestHeaders() {
+  const identity = getLoadTestIdentity();
+  const key = __ENV.NEXUS_LAB_SIGNING_KEY;
+  return { 'X-Load-Test-ID': identity, ...(lab && key ? {
+    'X-Nexus-Lab-Proof': crypto.hmac('sha256', key, `nexus-rate-limit:${identity}`, 'hex')
+  } : {}) };
 }
 
 function getScenarioLabel(users) {
@@ -129,9 +138,7 @@ export function createOptions(users) {
 export default function gatewayLoadTest() {
   const response = http.get(`${getBaseUrl()}${getTargetPath()}`, {
     ...(lab ? { timeout: '4s', redirects: 0 } : {}),
-    headers: {
-      'X-Load-Test-ID': getLoadTestIdentity()
-    },
+    headers: loadTestHeaders(),
     tags: {
       test_type: 'gateway-performance',
       target: getTargetPath()

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { ArrowLeft, ArrowRight, Fingerprint } from "lucide-react"
 import { Brand, MockTag } from "../components/common"
 import { Button } from "../components/ui/button"
-import { demoLogin, enterDemo } from "../services/demoAuth"
+import { enterDemo } from "../services/demoAuth"
 import { useWorkspace } from "../stores/workspace"
 export default function Auth({ register = false }: { register?: boolean }) {
   const [email, setEmail] = useState(""),
@@ -93,12 +93,11 @@ export default function Auth({ register = false }: { register?: boolean }) {
           <button
             className="text-link"
             onClick={() => {
-              setEmail(demoLogin.email)
-              setPassword(demoLogin.password)
-              setError("")
+              setProfile("Demo operator")
+              navigate("/overview")
             }}
           >
-            Fill sample credentials
+            Continue as demo operator
           </button>
         )}
         <div className="auth-foot">

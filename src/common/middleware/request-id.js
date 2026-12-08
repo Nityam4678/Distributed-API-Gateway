@@ -1,8 +1,10 @@
 const { randomUUID } = require('crypto');
 const { beginRequest } = require('../../modules/telemetry/request');
+const safeRequestId = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;
 
 function requestIdMiddleware(req, res, next) {
-  const requestId = req.id || req.get('x-request-id') || randomUUID();
+  const incoming = req.id || req.get('x-request-id');
+  const requestId = typeof incoming === 'string' && safeRequestId.test(incoming) ? incoming : randomUUID();
 
   req.id = requestId;
   req.requestId = requestId;

@@ -2,5 +2,9 @@ node_modules
 frontend/
 npm-debug.log*
 .env
+.env.*
+logs/
+.secrets/
+test/
 .git
 .gitignore

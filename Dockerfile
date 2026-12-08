@@ -1,20 +1,17 @@
-FROM node:22-alpine AS base
-
+FROM node:22-alpine AS dependencies
 WORKDIR /app
-
 COPY package*.json ./
+RUN apk add --no-cache python3 make g++ && npm ci --omit=dev
 
-RUN apk add --no-cache python3 make g++
-
-RUN npm ci --omit=dev
-
-COPY . .
-
+FROM node:22-alpine AS runtime
+WORKDIR /app
 ENV NODE_ENV=production
-
+RUN mkdir -p /chaos && chown node:node /chaos
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package*.json README.md ./
+COPY src ./src
+COPY docs ./docs
+COPY performance ./performance
+USER node
 EXPOSE 3000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD sh -c 'wget -qO- http://127.0.0.1:${PORT:-3000}/health || exit 1'
-
 CMD ["node", "src/server.js"]

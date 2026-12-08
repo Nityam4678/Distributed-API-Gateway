@@ -4,7 +4,7 @@ const { createInterface } = require('node:readline');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const AppError = require('../../common/errors/app-error');
-const { catalogPath, targetOrigin, validateJob } = require('./config');
+const { catalogPath, targetOrigin, validateJob, key } = require('./config');
 const { createProgress, readSummary } = require('./results');
 
 const reports = path.resolve(__dirname, '../../../performance/reports');
@@ -114,7 +114,8 @@ function createJobs(directory, launch = spawn) {
       persist(job, { state: 'running', startedAt });
       processHandle = launch('k6', runnerArgs(job, output), {
         shell: false, windowsHide: true, cwd: path.dirname(script), stdio: ['ignore', 'pipe', 'ignore'],
-        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: directory, K6_NO_USAGE_REPORT: 'true' }
+        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: directory,
+          K6_NO_USAGE_REPORT: 'true', NEXUS_LAB_SIGNING_KEY: key }
       });
       createInterface({ input: processHandle.stdout }).on('line', (line) => progress.ingest(line));
       processHandle.once('error', () => { launchError = 'Could not start the configured k6 runner'; });

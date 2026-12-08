@@ -15,7 +15,7 @@ function buildLogQuery(filters = {}) {
   if (filters.requestId) query.requestId = filters.requestId;
   if (filters.route) query.route = filters.route;
   if (filters.service) query.service = filters.service;
-  if (filters.url) query.url = new RegExp(filters.url, 'i');
+  if (filters.url) query.url = new RegExp(filters.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
   if (filters.startDate || filters.endDate) {
     query.timestamp = {};

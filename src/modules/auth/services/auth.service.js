@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
 const AppError = require('../../../common/errors/app-error');
-const { signAccessToken } = require('../../../common/security/jwt');
+const { signAccessToken, verifyRefreshToken } = require('../../../common/security/jwt');
 const env = require('../../../config/env');
 const User = require('../models/user.model');
 const RefreshToken = require('../models/refresh-token.model');
@@ -100,70 +100,36 @@ async function login({ email, password }) {
   };
 }
 
-async function refreshTokens(refreshToken) {
-  let decoded;
-
+function refreshClaims(token) {
   try {
-    decoded = JSON.parse(Buffer.from(refreshToken.split('.')[1], 'base64url').toString('utf8'));
-  } catch (error) {
+    return verifyRefreshToken(token);
+  } catch {
     throw new AppError('Refresh token is invalid', 401);
   }
+}
 
-  if (decoded.type !== 'refresh' || !decoded.jti || !decoded.sub) {
-    throw new AppError('Refresh token is invalid', 401);
-  }
+async function refreshTokens(refreshToken) {
+  const claims = refreshClaims(refreshToken);
+  const user = await User.findById(claims.sub);
+  if (!user?.isActive) throw new AppError('User not authorized', 401);
 
-  const tokenHash = hashTokenId(decoded.jti);
-  const storedToken = await RefreshToken.findOne({
-    tokenHash,
-    revokedAt: null
-  });
-
-  if (!storedToken) {
-    throw new AppError('Refresh token is revoked or expired', 401);
-  }
-
-  const user = await User.findById(decoded.sub);
-
-  if (!user || !user.isActive) {
-    throw new AppError('User not authorized', 401);
-  }
-
-  storedToken.revokedAt = new Date();
-  await storedToken.save();
+  const now = new Date();
+  const stored = await RefreshToken.findOneAndUpdate({
+    tokenHash: hashTokenId(claims.jti), user: claims.sub, revokedAt: null, expiresAt: { $gt: now }
+  }, { $set: { revokedAt: now } });
+  if (!stored) throw new AppError('Refresh token is revoked or expired', 401);
 
   const tokens = await createTokenPair(user);
-  const newRefreshDecoded = JSON.parse(Buffer.from(tokens.refreshToken.split('.')[1], 'base64url').toString('utf8'));
-  storedToken.replacedByTokenHash = hashTokenId(newRefreshDecoded.jti);
-  await storedToken.save();
-
-  return {
-    user: user.toSafeJSON(),
-    ...tokens
-  };
+  const replacement = verifyRefreshToken(tokens.refreshToken);
+  await RefreshToken.updateOne({ _id: stored._id }, { $set: { replacedByTokenHash: hashTokenId(replacement.jti) } });
+  return { user: user.toSafeJSON(), ...tokens };
 }
 
 async function logout(refreshToken) {
-  if (!refreshToken) {
-    throw new AppError('Refresh token is required', 400);
-  }
-
-  let decoded;
-
-  try {
-    decoded = JSON.parse(Buffer.from(refreshToken.split('.')[1], 'base64url').toString('utf8'));
-  } catch (error) {
-    throw new AppError('Refresh token is invalid', 401);
-  }
-
-  const tokenHash = hashTokenId(decoded.jti);
-  const storedToken = await RefreshToken.findOne({ tokenHash });
-
-  if (storedToken && !storedToken.revokedAt) {
-    storedToken.revokedAt = new Date();
-    await storedToken.save();
-  }
-
+  if (!refreshToken) throw new AppError('Refresh token is required', 400);
+  const claims = refreshClaims(refreshToken);
+  await RefreshToken.updateOne({ tokenHash: hashTokenId(claims.jti), user: claims.sub, revokedAt: null },
+    { $set: { revokedAt: new Date() } });
   return { message: 'Logged out successfully' };
 }
 

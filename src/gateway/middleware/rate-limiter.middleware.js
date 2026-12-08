@@ -3,10 +3,7 @@ const env = require('../../config/env');
 const { evaluateRateLimit } = require('../rate-limit');
 const { recordBlockedRequest, recordAllowedRequest } = require('../../modules/monitoring');
 const { event, markStage } = require('../../modules/telemetry/request');
-
-function resolveRateLimitIdentity(req) {
-  return req.get('x-load-test-id') || req.get('x-virtual-user-id') || req.gatewayAuth?.subject || req.ip || 'anonymous';
-}
+const { labIdentity } = require('../../modules/traffic-lab/identity');
 
 function createRateLimiter({ serviceName }) {
   return async function rateLimiter(req, res, next) {
@@ -15,7 +12,7 @@ function createRateLimiter({ serviceName }) {
     }
 
     markStage(req, 'rate_limit');
-    const identity = resolveRateLimitIdentity(req);
+    const identity = labIdentity(req, serviceName) || req.gatewayAuth?.subject || req.ip || 'anonymous';
 
     try {
       const result = await evaluateRateLimit({ serviceName, identity });

@@ -1,293 +1,233 @@
-x-nexus-assistant: &assistant_env
-  NEXUS_AI_BASE_URL: "${NEXUS_AI_BASE_URL:-}"
-  NEXUS_AI_MODEL: "${NEXUS_AI_MODEL:-}"
-  NEXUS_AI_EMBEDDING_MODEL: "${NEXUS_AI_EMBEDDING_MODEL:-}"
-  NEXUS_AI_API_KEY: "${NEXUS_AI_API_KEY:-}"
+x-container: &container
+  restart: unless-stopped
+  init: true
+  pids_limit: 128
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: '10m', max-file: '3'}
+
+x-data-env: &data_env
+  JWT_SECRET: ${JWT_SECRET:?Set a random JWT signing secret}
+  MONGO_URI: mongodb://${MONGO_APP_USER:-nexus}:${MONGO_APP_PASSWORD:?Set a MongoDB application password}@mongodb:27017/distributed_api_gateway?authSource=distributed_api_gateway
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Set a Redis password}@redis:6379
+
+x-data-dependencies: &data_dependencies
+  mongodb: {condition: service_healthy}
+  redis: {condition: service_healthy}
+
+x-gateway-env: &gateway_env
+  <<: *data_env
+  INSTANCE_NAME: gateway
+  PORT: 3000
+  OBSERVABILITY_PROFILE: compose
+  TRUST_PROXY_HOPS: 1
+  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+  RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+  RATE_LIMIT_ALGORITHM: ${RATE_LIMIT_ALGORITHM:-fixed-window}
+  RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+  RATE_LIMIT_LIMIT: ${RATE_LIMIT_LIMIT:-100}
+  CACHE_ENABLED: ${CACHE_ENABLED:-true}
+  CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
+  CACHE_INVALIDATION_ENABLED: ${CACHE_INVALIDATION_ENABLED:-true}
+  PROMETHEUS_URL: http://prometheus:9090
+  CATALOG_SERVICE_URL: http://catalog-service:4003
+  AUTH_SERVICE_URL: ${AUTH_SERVICE_URL_COMPOSE:-http://auth-service:4001}
+  USER_SERVICE_URL: ${USER_SERVICE_URL_COMPOSE:-http://user-service:4002}
+  ORDER_SERVICE_URL: ${ORDER_SERVICE_URL_COMPOSE:-http://order-service:4004}
+  PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL_COMPOSE:-http://payment-service:4005}
+  TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+  TELEMETRY_SAMPLE_RATE: ${TELEMETRY_SAMPLE_RATE:-1}
+  NEXUS_AI_BASE_URL: ${NEXUS_AI_BASE_URL:-}
+  NEXUS_AI_MODEL: ${NEXUS_AI_MODEL:-}
+  NEXUS_AI_EMBEDDING_MODEL: ${NEXUS_AI_EMBEDDING_MODEL:-}
+  NEXUS_AI_API_KEY: ${NEXUS_AI_API_KEY:-}
+
+x-gateway: &gateway
+  <<: *container
+  image: distributed-api-gateway:latest
+  build: .
+  environment: *gateway_env
+  depends_on: *data_dependencies
+  networks: [backend, egress]
+  mem_limit: 512m
+  cpus: 1.0
+  healthcheck:
+    test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:3000/health']
+    interval: 15s
+    timeout: 4s
+    retries: 5
+    start_period: 20s
 
 services:
   gateway:
-    &app_service
-    build:
-      context: .
-    image: distributed-api-gateway:latest
+    <<: *gateway
     container_name: distributed-api-gateway-gateway
-    environment:
-      <<: *assistant_env
-      NODE_ENV: production
-      INSTANCE_NAME: gateway
-      PORT: 3000
-      API_PREFIX: /api/v1
-      OBSERVABILITY_PROFILE: compose
-      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
-      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
-      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
-      PROMETHEUS_URL: http://prometheus:9090
-      CORS_ORIGIN: http://localhost
-      LOG_LEVEL: info
-      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
-      REDIS_URL: redis://redis:6379
-      AUTH_SERVICE_URL: http://auth-service:4001
-      USER_SERVICE_URL: http://user-service:4002
-      CATALOG_SERVICE_URL: http://catalog-service:4003
-      ORDER_SERVICE_URL: http://order-service:4004
-      PAYMENT_SERVICE_URL: http://payment-service:4005
-      RATE_LIMIT_ENABLED: true
-      RATE_LIMIT_ALGORITHM: fixed-window
-      RATE_LIMIT_WINDOW_MS: 60000
-      RATE_LIMIT_LIMIT: 100
-      CACHE_ENABLED: true
-      CACHE_TTL_SECONDS: 60
-      CACHE_INVALIDATION_ENABLED: true
-      GATEWAY_RESPONSE_FORMAT: true
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
-      JWT_EXPIRES_IN: 15m
-      JWT_REFRESH_EXPIRES_IN: 7d
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    expose:
-      - "3000"
-    networks:
-      - backend
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
 
   api1:
-    <<: *app_service
+    <<: *gateway
     container_name: distributed-api-gateway-api1
-    environment:
-      <<: *assistant_env
-      NODE_ENV: production
-      INSTANCE_NAME: api1
-      PORT: 3000
-      API_PREFIX: /api/v1
-      OBSERVABILITY_PROFILE: compose
-      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
-      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
-      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
-      PROMETHEUS_URL: http://prometheus:9090
-      CORS_ORIGIN: http://localhost
-      LOG_LEVEL: info
-      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
-      REDIS_URL: redis://redis:6379
-      AUTH_SERVICE_URL: http://auth-service:4001
-      USER_SERVICE_URL: http://user-service:4002
-      CATALOG_SERVICE_URL: http://catalog-service:4003
-      ORDER_SERVICE_URL: http://order-service:4004
-      PAYMENT_SERVICE_URL: http://payment-service:4005
-      RATE_LIMIT_ENABLED: true
-      RATE_LIMIT_ALGORITHM: fixed-window
-      RATE_LIMIT_WINDOW_MS: 60000
-      RATE_LIMIT_LIMIT: 100
-      CACHE_ENABLED: true
-      CACHE_TTL_SECONDS: 60
-      CACHE_INVALIDATION_ENABLED: true
-      GATEWAY_RESPONSE_FORMAT: true
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
-      JWT_EXPIRES_IN: 15m
-      JWT_REFRESH_EXPIRES_IN: 7d
-    networks:
-      - backend
+    environment: {<<: *gateway_env, INSTANCE_NAME: api1}
 
   api2:
-    <<: *app_service
+    <<: *gateway
     container_name: distributed-api-gateway-api2
-    environment:
-      <<: *assistant_env
-      NODE_ENV: production
-      INSTANCE_NAME: api2
-      PORT: 3000
-      API_PREFIX: /api/v1
-      OBSERVABILITY_PROFILE: compose
-      TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-true}"
-      TELEMETRY_SAMPLE_RATE: "${TELEMETRY_SAMPLE_RATE:-1}"
-      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
-      PROMETHEUS_URL: http://prometheus:9090
-      CORS_ORIGIN: http://localhost
-      LOG_LEVEL: info
-      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
-      REDIS_URL: redis://redis:6379
-      AUTH_SERVICE_URL: http://auth-service:4001
-      USER_SERVICE_URL: http://user-service:4002
-      CATALOG_SERVICE_URL: http://catalog-service:4003
-      ORDER_SERVICE_URL: http://order-service:4004
-      PAYMENT_SERVICE_URL: http://payment-service:4005
-      RATE_LIMIT_ENABLED: true
-      RATE_LIMIT_ALGORITHM: fixed-window
-      RATE_LIMIT_WINDOW_MS: 60000
-      RATE_LIMIT_LIMIT: 100
-      CACHE_ENABLED: true
-      CACHE_TTL_SECONDS: 60
-      CACHE_INVALIDATION_ENABLED: true
-      GATEWAY_RESPONSE_FORMAT: true
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
-      JWT_EXPIRES_IN: 15m
-      JWT_REFRESH_EXPIRES_IN: 7d
-    networks:
-      - backend
+    environment: {<<: *gateway_env, INSTANCE_NAME: api2}
 
   catalog-service:
-    <<: *app_service
+    <<: *gateway
     container_name: distributed-api-gateway-catalog-service
-    command: ["node", "src/catalog-server.js"]
-    environment:
-      NODE_ENV: production
-      INSTANCE_NAME: catalog-service
-      PORT: 4003
-    expose:
-      - "4003"
+    command: [node, src/catalog-server.js]
+    environment: {INSTANCE_NAME: catalog-service, PORT: 4003}
+    depends_on: []
+    networks: [backend]
+    mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4003/health >/dev/null || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    networks:
-      - backend
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:4003/health']
+      interval: 15s
+      timeout: 4s
+      retries: 5
 
   telemetry:
-    build:
-      context: .
-    image: distributed-api-gateway:latest
-    command: ["node", "src/telemetry-server.js"]
+    <<: *gateway
+    command: [node, src/telemetry-server.js]
     environment:
-      NODE_ENV: production
+      <<: *data_env
       INSTANCE_NAME: telemetry
       OBSERVABILITY_PROFILE: compose
       TELEMETRY_PORT: 3100
-      TELEMETRY_REDIS_URL: "${TELEMETRY_REDIS_URL:-redis://redis:6379}"
-      TELEMETRY_ALLOWED_ORIGINS: "${TELEMETRY_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:5173,http://127.0.0.1:5173}"
-      MONGO_URI: mongodb://mongodb:27017/distributed_api_gateway
-      REDIS_URL: redis://redis:6379
-      AUTH_SERVICE_URL: http://auth-service:4001
-      USER_SERVICE_URL: http://user-service:4002
+      TELEMETRY_ALLOWED_ORIGINS: ${TELEMETRY_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:5173,http://127.0.0.1:5173}
+      PROMETHEUS_URL: http://prometheus:9090
       CATALOG_SERVICE_URL: http://catalog-service:4003
-      ORDER_SERVICE_URL: http://order-service:4004
-      PAYMENT_SERVICE_URL: http://payment-service:4005
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    expose:
-      - "3100"
-    networks:
-      - backend
-    restart: unless-stopped
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL_COMPOSE:-http://auth-service:4001}
+      USER_SERVICE_URL: ${USER_SERVICE_URL_COMPOSE:-http://user-service:4002}
+      ORDER_SERVICE_URL: ${ORDER_SERVICE_URL_COMPOSE:-http://order-service:4004}
+      PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL_COMPOSE:-http://payment-service:4005}
+    mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/health >/dev/null || exit 1"]
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:3100/health']
+      interval: 15s
+      timeout: 4s
+      retries: 5
+
+  frontend:
+    <<: *container
+    build: ./frontend
+    networks: [frontend]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:8080/frontend-health']
       interval: 15s
       timeout: 3s
-      retries: 3
+      retries: 5
 
   nginx:
-    image: nginx:1.27-alpine
+    <<: *container
+    image: nginx:1.28-alpine
     container_name: distributed-api-gateway-nginx
     depends_on:
-      gateway:
-        condition: service_healthy
-      api1:
-        condition: service_healthy
-      api2:
-        condition: service_healthy
-    ports:
-      - "80:80"
+      gateway: {condition: service_healthy}
+      api1: {condition: service_healthy}
+      api2: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+    ports: ['127.0.0.1:80:80']
     volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    networks:
-      - frontend
-      - backend
-    restart: unless-stopped
+      - ./docker/nginx/nexus-http.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/nexus-upstreams.conf:/etc/nginx/conf.d/00-nexus-upstreams.conf:ro
+      - ./docker/nginx/nexus-routes.conf:/etc/nginx/nexus/routes.conf:ro
+    networks: [edge, frontend, backend]
+    mem_limit: 128m
+    cpus: 1.0
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1/nginx-health']
+      interval: 15s
+      timeout: 3s
+      retries: 5
 
   mongodb:
+    <<: *container
     image: mongo:7.0
     container_name: distributed-api-gateway-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ADMIN_USER:-nexusAdmin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ADMIN_PASSWORD:?Set a MongoDB administrator password}
+      MONGO_APP_USER: ${MONGO_APP_USER:-nexus}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set a MongoDB application password}
+    command: [mongod, --wiredTigerCacheSizeGB, '0.25']
     volumes:
       - mongodb_data:/data/db
-    networks:
-      - backend
+      - ./docker/mongo/init-nexus.js:/docker-entrypoint-initdb.d/10-nexus.js:ro
+    networks: [backend]
+    mem_limit: 1g
+    cpus: 1.0
     healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand({ ping: 1 }).ok\" localhost:27017/admin | grep 1"]
+      test: [CMD-SHELL, 'mongosh --quiet --host 127.0.0.1 -u "$$MONGO_APP_USER" -p "$$MONGO_APP_PASSWORD" --authenticationDatabase distributed_api_gateway --eval "db.adminCommand({ping:1}).ok" | grep -x 1']
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 20s
-    restart: unless-stopped
+      retries: 8
+      start_period: 30s
 
   redis:
+    <<: *container
     image: redis:7.4-alpine
     container_name: distributed-api-gateway-redis
-    volumes:
-      - redis_data:/data
-    networks:
-      - backend
+    environment: {REDISCLI_AUTH: '${REDIS_PASSWORD:?Set a Redis password}'}
+    command: [sh, -ec, 'exec redis-server --appendonly yes --maxmemory 128mb --requirepass "$$REDISCLI_AUTH"']
+    volumes: [redis_data:/data]
+    networks: [backend]
+    mem_limit: 384m
+    cpus: 1.0
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      test: [CMD-SHELL, 'redis-cli ping | grep -x PONG']
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    restart: unless-stopped
+      timeout: 4s
+      retries: 8
 
   prometheus:
+    <<: *container
     image: prom/prometheus:v2.54.1
     container_name: distributed-api-gateway-prometheus
-    depends_on:
-      gateway:
-        condition: service_healthy
-      api1:
-        condition: service_healthy
-      api2:
-        condition: service_healthy
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.path=/prometheus
-    ports:
-      - "127.0.0.1:9090:9090"
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=15d, --storage.tsdb.retention.size=2GB]
+    ports: ['127.0.0.1:9090:9090']
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
-    networks:
-      - frontend
-      - backend
-    restart: unless-stopped
+    networks: [backend, monitoring]
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:9090/-/ready']
+      interval: 15s
+      timeout: 3s
+      retries: 5
 
   grafana:
+    <<: *container
     image: grafana/grafana-oss:11.2.0
     container_name: distributed-api-gateway-grafana
     depends_on:
-      prometheus:
-        condition: service_started
-    ports:
-      - "3001:3000"
+      prometheus: {condition: service_healthy}
+    ports: ['127.0.0.1:3001:3000']
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin123
-      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set a Grafana administrator password}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gateway-dashboard.json
     volumes:
       - grafana_data:/var/lib/grafana
       - ./docker/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./docker/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    networks:
-      - frontend
-      - backend
-    restart: unless-stopped
+    networks: [backend, monitoring]
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:3000/api/health']
+      interval: 15s
+      timeout: 3s
+      retries: 5
 
 volumes:
   mongodb_data:
@@ -296,5 +236,8 @@ volumes:
   grafana_data:
 
 networks:
-  frontend:
-  backend:
+  edge:
+  frontend: {internal: true}
+  backend: {internal: true}
+  monitoring:
+  egress:

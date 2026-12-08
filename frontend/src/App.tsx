@@ -3,8 +3,8 @@ import { MotionConfig } from "framer-motion"
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom"
 import { EmptyState, ErrorBoundary, Loading } from "./components/common"
 import { useWorkspace } from "./stores/workspace"
-import WorkspaceLayout from "./layouts/WorkspaceLayout"
 import Landing from "./pages/Landing"
+const WorkspaceLayout = lazy(() => import("./layouts/WorkspaceLayout"))
 const Auth = lazy(() => import("./pages/Auth"))
 const Overview = lazy(() => import("./pages/Overview"))
 const Infrastructure = lazy(() => import("./pages/Infrastructure"))

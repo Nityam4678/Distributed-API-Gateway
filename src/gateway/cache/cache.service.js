@@ -45,16 +45,16 @@ async function setCachedResponse(context, response) {
   const hashKey = getHashKey(cacheKey);
 
   recordRedisOperation('hset');
-  await redisClient.hSet(hashKey, {
+  const fields = {
     statusCode: String(response.statusCode),
     headers: JSON.stringify(response.headers || {}),
     body: JSON.stringify(response.body ?? null),
     createdAt: new Date().toISOString(),
     ttlSeconds: String(env.cacheTtlSeconds)
-  });
+  };
 
   recordRedisOperation('expire');
-  await redisClient.expire(hashKey, env.cacheTtlSeconds);
+  await redisClient.multi().hSet(hashKey, fields).expire(hashKey, env.cacheTtlSeconds).exec();
 
   return cacheKey;
 }
@@ -69,7 +69,8 @@ async function invalidateCache(context) {
   const prefix = buildCachePrefix(context);
   let removed = 0;
 
-  for await (const key of redisClient.scanIterator({ MATCH: `${prefix}*` })) {
+  const pattern = getHashKey(prefix).replace(/[\\*?\[\]]/g, '\\$&');
+  for await (const key of redisClient.scanIterator({ MATCH: `${pattern}*` })) {
     recordRedisOperation('del');
     await redisClient.del(key);
     removed += 1;

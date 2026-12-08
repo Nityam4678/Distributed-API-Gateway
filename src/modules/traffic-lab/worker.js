@@ -11,6 +11,7 @@ function createWorker(jobs, request = runPlayground) {
   const reports = historicalReports();
   let inFlight = 0, last = 0;
   app.disable('x-powered-by');
+  app.get('/health', (_req, res) => res.sendStatus(enabled ? 200 : 503));
   app.use((req, res, next) => {
     const incoming = Buffer.from(req.get('x-nexus-worker-key') || '');
     const owner = req.get('x-nexus-operator');

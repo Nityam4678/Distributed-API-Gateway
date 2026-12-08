@@ -1,0 +1,35 @@
+services:
+  gateway:
+    environment: &local_ai
+      NEXUS_AI_BASE_URL: http://nexus-ai:11434/v1
+      NEXUS_AI_INTERNAL_PROVIDER: 'true'
+      NEXUS_AI_MODEL: ${NEXUS_LOCAL_CHAT_MODEL:-qwen2.5:1.5b}
+      NEXUS_AI_EMBEDDING_MODEL: ${NEXUS_LOCAL_EMBEDDING_MODEL:-all-minilm}
+      NEXUS_AI_API_KEY: ''
+
+  api1:
+    environment: *local_ai
+
+  api2:
+    environment: *local_ai
+
+  nexus-ai:
+    image: ${NEXUS_AI_IMAGE:-ollama/ollama:0.11.11}
+    profiles: [ai]
+    environment: {OLLAMA_NUM_PARALLEL: 1, OLLAMA_MAX_LOADED_MODELS: 1, OLLAMA_NUM_CTX: 4096}
+    volumes: [ai_models:/root/.ollama]
+    networks: [backend, egress]
+    init: true
+    cpus: 4.0
+    mem_limit: 6g
+    pids_limit: 256
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ai_models:

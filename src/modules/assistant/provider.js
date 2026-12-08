@@ -7,9 +7,10 @@ function configuration(env = process.env) {
   try {
     const url = new URL(base);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    const internal = env.NEXUS_AI_INTERNAL_PROVIDER === 'true' && url.href === 'http://nexus-ai:11434/v1';
     if (url.username || url.password || url.search || url.hash ||
-      !(url.protocol === 'https:' || url.protocol === 'http:' && local)) return null;
-    return { base: url.href.replace(/\/$/, ''), key, model, embeddings,
+      !(url.protocol === 'https:' || url.protocol === 'http:' && (local || internal))) return null;
+    return { base: url.href.replace(/\/$/, ''), key: internal ? undefined : key, model, embeddings,
       tokenLimit: url.hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens' };
   } catch { return null; }
 }

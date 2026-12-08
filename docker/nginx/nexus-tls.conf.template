@@ -1,0 +1,19 @@
+server {
+    listen 80 default_server;
+    server_name ${NEXUS_PUBLIC_HOST};
+    access_log /var/log/nginx/access.log nexus;
+    location = /nginx-health { access_log off; return 200 'ok'; }
+    location / { return 308 https://${NEXUS_PUBLIC_HOST}$request_uri; }
+}
+
+server {
+    listen 443 ssl default_server;
+    server_name ${NEXUS_PUBLIC_HOST};
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:nexus_tls:10m;
+    ssl_session_tickets off;
+    include /etc/nginx/nexus/routes.conf;
+    add_header Strict-Transport-Security 'max-age=31536000' always;
+}

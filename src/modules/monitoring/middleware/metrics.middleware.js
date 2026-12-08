@@ -4,6 +4,7 @@ const { markMonitored, finishRequest } = require('../../telemetry/request');
 
 function monitoringMiddleware(req, res, next) {
   const startedAt = process.hrtime.bigint();
+  req.requestStartedAt = startedAt;
   const route = canonicalRoute(req.originalUrl);
   req.observedRoute = route;
   markMonitored(req);
