@@ -197,7 +197,8 @@ function LiveInfrastructure({ topology, embedded }: { topology: ObservabilityEnd
   }, [components, embedded, generation, selected, setAssistantContext])
   useEffect(() => {
     if (embedded || !assistantFocus || assistantFocus.generation !== generation) return
-    if (components.some(({ id }) => id === assistantFocus.node)) select(assistantFocus.node)
+    if (!components.some(({ id }) => id === assistantFocus.node)) return
+    select(assistantFocus.node)
     setAssistantFocus(null)
   }, [assistantFocus, components, embedded, generation, select, setAssistantFocus])
 

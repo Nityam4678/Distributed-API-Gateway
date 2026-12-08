@@ -3,7 +3,9 @@ import type { NodeId, TimeRange } from "../types/telemetry"
 export type Evidence = { id: string; kind: "observation" | "documentation" | "log" | "benchmark" | "incident"
   heading: string; text: string; source: string; at: string | null; lines?: [number, number]; nodes: NodeId[] }
 export type Section = { type: "section"; title: string; evidence?: Evidence[]; hypotheses?: { id: string; text: string; evidence: string[] }[]; notes?: string[] }
-export type AssistantEvent = Section | { type: "status" | "error"; text: string } | { type: "done"; nodes: NodeId[] }
+export type AnswerPassage = { id: string; evidence: string; text: string; kind: Evidence["kind"]; at: string | null }
+export type AssistantEvent = Section | { type: "summary"; passages: AnswerPassage[] } |
+  { type: "status" | "error"; text: string } | { type: "done"; nodes: NodeId[] }
 
 export async function askAssistant(input: { question: string; history: string[]; node: NodeId | null; range: TimeRange },
   token: string, signal: AbortSignal, onEvent: (event: AssistantEvent) => void) {

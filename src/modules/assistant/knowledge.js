@@ -6,25 +6,28 @@ const { historicalReports } = require('../traffic-lab/jobs');
 
 const root = path.resolve(__dirname, '../../..');
 const docs = ['README.md', 'docs/nexus-observability.md', 'performance/README.md'];
+const benchmarkDocs = [100, 500, 1000].map((users) => `performance/reports/${users}-users.md`);
 const incidentPath = 'docs/incidents';
+const privateKey = /-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\r\n]*PRIVATE KEY-----|$)/g;
 
 function sanitize(text) {
-  return text.replace(/\b(?:authorization|password|credentials?|jwt[_ -]?secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|cookie)\s*[=:]\s*[^\r\n]+/gi, '[redacted]')
+  return text.replace(privateKey, (key) => '[redacted key]' + (key.match(/\n/g) ?? []).join(''))
+    .replace(/\b(?:authorization|password|credentials?|jwt[_ -]?secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|cookie)["']?\s*[=:][ \t]*[^\r\n]+/gi, '[redacted]')
     .replace(/\bBearer\s+[\w.~+/=-]+|\beyJ[\w-]+\.[\w-]+\.[\w-]+|\b(?:sk|ghp|gho|xoxb)[-_][\w-]{10,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}/gi, '[redacted]')
     .replace(/(?:https?|mongodb(?:\+srv)?|rediss?):\/\/[^\s/@]+:[^\s/@]+@[^\s)]+/gi, '[redacted connection]')
-    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '[redacted key]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted email]');
 }
 
 function chunk(text, source, kind = 'documentation') {
   const chunks = [];
+  const sourceLines = sanitize(text).split(/\r?\n/);
   let heading = source, lines = [], first = 1;
   function finish(last) {
-    const content = sanitize(lines.join('\n')).trim();
+    const content = lines.join('\n').trim();
     if (content) chunks.push({ kind, source, heading, lines: [first, last], text: content });
     lines = [];
   }
-  text.split(/\r?\n/).forEach((raw, index) => {
+  sourceLines.forEach((raw, index) => {
     const line = raw.slice(0, 500);
     const header = /^#{1,4}\s+(.*)/.exec(line);
     if (header || lines.join('').length + line.length > 950) finish(index);
@@ -32,7 +35,7 @@ function chunk(text, source, kind = 'documentation') {
     if (!lines.length) first = index + 1;
     if (!/^\s*(?:!\[|<!--)|\b(?:jwt_secret|grafana_password|private_key|nexus_ai_api_key)\b/i.test(line)) lines.push(line);
   });
-  finish(text.split(/\r?\n/).length);
+  finish(sourceLines.length);
   return chunks;
 }
 
@@ -60,6 +63,10 @@ async function ingest() {
     return chunk(await readable(file), file, 'incident').slice(0, 4);
   }))).flat();
   const documentation = (await Promise.all(docs.map(async (file) => chunk(await readable(file), file)))).flat();
+  const benchmarkNotes = (await Promise.all(benchmarkDocs.map(async (file) => {
+    const notes = chunk(await readable(file), file, 'benchmark').slice(0, 3);
+    return notes.map((note) => ({ ...note, heading: `Historical report · ${note.heading}` }));
+  }))).flat();
   const registry = knownServices.map(({ id, prefix, requiresAuth, rateLimited }) => ({ kind: 'documentation',
     source: 'src/gateway/config/service-registry.js', heading: `${id} registry entry`, nodes: [id],
     text: `${id} is registered at ${prefix}. Gateway JWT required: ${requiresAuth ? 'yes' : 'no'}. ` +
@@ -68,7 +75,9 @@ async function ingest() {
     source: `performance/reports/${config.vus}-users.json`, heading: `Historical benchmark · ${config.vus} VUs`, text: reportText(result) }));
   const important = /cache|rate limit|routing|health|architecture|observability|service/i;
   documentation.sort((a, b) => Number(important.test(b.heading)) - Number(important.test(a.heading)));
-  return [...registry, ...reports, ...incidentChunks, ...documentation].slice(0, 96);
+  const coreDocs = documentation.filter(({ source }) => source === 'docs/nexus-observability.md');
+  const supplementary = documentation.filter(({ source }) => source !== 'docs/nexus-observability.md');
+  return [...registry, ...reports, ...coreDocs, ...incidentChunks, ...benchmarkNotes, ...supplementary].slice(0, 96);
 }
 
 function normalized(vector) {

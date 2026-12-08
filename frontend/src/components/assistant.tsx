@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Crosshair, MessageSquareText, Send, Square, X } from "lucide-react"
 import { Button } from "./ui/button"
 import { Badge } from "./common"
-import { askAssistant, type AssistantEvent, type Evidence, type Section } from "../services/assistant"
+import { askAssistant, type AnswerPassage, type AssistantEvent, type Evidence, type Section } from "../services/assistant"
 import { useMonitoringSession } from "../stores/monitoringSession"
 import { useAssistantTopology } from "../stores/assistantTopology"
 import { useWorkspace } from "../stores/workspace"
@@ -17,10 +17,10 @@ const questions = [
   "Explain the infrastructure architecture.",
 ]
 const kinds = { observation: "Gateway reading", documentation: "Documentation", log: "Sanitized logs", benchmark: "Benchmark", incident: "Incident report" }
-const sourceLinks: Record<string, string> = { "/health": "/microservices", "/metrics": "/overview", "/instances": "/load-balancing",
+const sourceLinks: Record<string, string> = { "/health": "/microservices", "/topology": "/infrastructure", "/metrics": "/overview", "/instances": "/load-balancing",
   "/rate-limits": "/rate-limiting", "/cache": "/cache", "/timeseries": "/overview", "/traffic": "/requests", "/traffic-lab?view=tests": "/traffic-lab?view=tests" }
 
-type Turn = { id: number; question: string; sections: Section[]; nodes: NodeId[]; progress?: string; error?: string }
+type Turn = { id: number; question: string; sections: Section[]; nodes: NodeId[]; summary?: AnswerPassage[]; progress?: string; error?: string }
 
 function EvidenceCard({ evidence }: { evidence: Evidence }) {
   const source = Object.hasOwn(sourceLinks, evidence.source) ? sourceLinks[evidence.source] : null
@@ -51,7 +51,7 @@ export default function AssistantPanel({ open, close }: { open: boolean; close: 
   const feed = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const suggestedNode = location.pathname === "/infrastructure" && context?.generation === generation ? context.node : null
-  const contextIds = topology.data?.nodes.map(({ id }) => id) ?? []
+  const contextIds = topology.data?.nodes.map(({ id }) => id).filter((id) => Object.hasOwn(byId, id)) ?? []
   const choice = (nodeOverride ?? suggestedNode) || null
   const node = choice && contextIds.includes(choice) ? choice : null
 
@@ -74,6 +74,7 @@ export default function AssistantPanel({ open, close }: { open: boolean; close: 
     const update = (change: (turn: Turn) => Turn) => setTurns((current) => current.map((turn) => turn.id === id ? change(turn) : turn))
     function updateFrom(part: AssistantEvent) {
       if (part.type === "section") update((turn) => ({ ...turn, sections: [...turn.sections, part] }))
+      if (part.type === "summary") update((turn) => ({ ...turn, summary: part.passages }))
       if (part.type === "status") update((turn) => ({ ...turn, progress: part.text }))
       if (part.type === "error") update((turn) => ({ ...turn, progress: undefined, error: part.text }))
       if (part.type === "done") update((turn) => ({ ...turn, progress: undefined, nodes: part.nodes.filter((id) => Object.hasOwn(byId, id)) }))
@@ -102,6 +103,13 @@ export default function AssistantPanel({ open, close }: { open: boolean; close: 
           <button type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}</div>}
         {turns.map((turn) => <article key={turn.id} className="assistant-turn">
           <p className="assistant-question">{turn.question}</p>
+          {turn.summary && <section className="assistant-section">
+            <h3>Answer from the evidence</h3>
+            {turn.summary.map((passage) => <p key={passage.id}>
+              {passage.kind === "documentation" ? <q>{passage.text}</q> : passage.text}{" "}
+              <small className="muted">[{passage.evidence}]{passage.at && <> · <time dateTime={passage.at}>{new Date(passage.at).toLocaleString()}</time></>}</small>
+            </p>)}
+          </section>}
           {turn.sections.map((section, i) => <section key={i} className="assistant-section">
             <h3>{section.title}</h3>
             {section.evidence?.map((evidence) => <EvidenceCard key={evidence.id} evidence={evidence} />)}
