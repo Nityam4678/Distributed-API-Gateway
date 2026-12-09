@@ -1,41 +1,24 @@
 const { createClient } = require('redis');
-const env = require('./env');
 const logger = require('./logger');
 const { recordRedisOperation, recordRedisError } = require('../modules/monitoring');
-const { redisUrl, scoped } = require('../modules/chaos/dependencies');
-// recordRedisOperation and recordRedisError are functions 
-// that log Redis operations and errors for monitoring purposes.
+const { redisUrl } = require('../modules/chaos/dependencies');
 let client;
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function withRetry(operation, label, attempts = 5, delayMs = 1000) {
-  let lastError;
-
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      logger.warn({ err: error, attempt, attempts, label }, `${label} connection attempt failed`);
-
-      if (attempt < attempts) {
-        await sleep(delayMs * attempt);
-      }
-    }
-  }
-
-  throw lastError;
-}
 
 function getRedisClient() {
   if (!client) {
-    client = createClient({ url: redisUrl(), ...(scoped ? { disableOfflineQueue: true } : {}) });
+    // Bound initial startup, but keep recovering after an established connection drops.
+    let connected = false;
+    client = createClient({
+      url: redisUrl(), disableOfflineQueue: true, commandsQueueMaxLength: 4096,
+      socket: {
+        connectTimeout: 3000,
+        reconnectStrategy: (retries) => !connected && retries >= 4 ? false : Math.min(500 * (retries + 1), 5000)
+      }
+    });
+    client.once('ready', () => { connected = true; });
 
     client.on('error', (error) => {
-      logger.error({ err: error }, 'Redis client error');
+      logger.error('Redis client error', { code: error.code });
       recordRedisError('client_error');
     });
   }
@@ -48,8 +31,8 @@ async function connectRedis() {
 
   if (!redisClient.isOpen) {
     recordRedisOperation('connect');
-    await withRetry(() => redisClient.connect(), 'Redis');
-    logger.info({ redisUrl: env.redisUrl }, 'Redis connected');
+    await redisClient.connect();
+    logger.info('Redis connected');
   }
 
   return redisClient;
@@ -58,7 +41,8 @@ async function connectRedis() {
 async function disconnectRedis() {
   if (client && client.isOpen) {
     recordRedisOperation('quit');
-    await client.quit();
+    if (client.isReady) await client.quit();
+    else await client.disconnect();
     logger.info('Redis disconnected');
   }
 }

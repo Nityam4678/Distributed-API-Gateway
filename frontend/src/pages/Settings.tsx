@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useWorkspace } from "../stores/workspace"
 import { useMonitoringSession } from "../stores/monitoringSession"
@@ -15,20 +15,27 @@ export default function Settings() {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
 
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+
   async function connect(event: FormEvent) {
     event.preventDefault()
     const token = input.trim()
-    if (!token) return
+    if (!token || pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
     setError("")
     setBusy(true)
     try {
-      await readObservability("health", token)
+      await readObservability("health", token, "", controller.signal)
+      if (controller.signal.aborted || session.generation !== useMonitoringSession.getState().generation) return
       session.start(token)
       queries.removeQueries({ queryKey: ["observability", session.generation] })
       setInput("")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to connect to the gateway.")
     } finally {
+      pending.current = null
       setBusy(false)
     }
   }

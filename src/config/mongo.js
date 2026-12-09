@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const env = require('./env');
 const logger = require('./logger');
 const { mongoUri, scoped } = require('../modules/chaos/dependencies');
 const { mongo: labMongo } = require('../modules/chaos/config');
@@ -17,7 +16,7 @@ async function withRetry(operation, label, attempts = 5, delayMs = 1000) {
       return await operation();
     } catch (error) {
       lastError = error;
-      logger.warn({ err: error, attempt, attempts, label }, `${label} connection attempt failed`);
+      logger.warn(`${label} connection attempt failed`, { attempt, attempts, code: error.code });
 
       if (attempt < attempts) {
         await sleep(delayMs * attempt);
@@ -40,7 +39,7 @@ async function connectMongo() {
     ...(scoped && labMongo ? { heartbeatFrequencyMS: 1000, bufferCommands: false } : {})
   }), 'MongoDB');
 
-  logger.info({ mongoUri: env.mongoUri }, 'MongoDB connected');
+  logger.info('MongoDB connected');
 
   return mongoose.connection;
 }

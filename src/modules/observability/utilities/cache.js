@@ -1,6 +1,7 @@
 function cached(load, ttl = 10_000) {
   const entries = new Map();
   return (key) => {
+    if (key !== null && typeof key === 'object') throw new TypeError('Snapshot keys must be scalar');
     const previous = entries.get(key);
     if (previous && Date.now() < previous.expires) return previous.promise;
     const entry = { expires: Infinity };

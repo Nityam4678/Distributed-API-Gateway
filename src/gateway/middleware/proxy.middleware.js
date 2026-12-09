@@ -1,7 +1,8 @@
-const { createProxyMiddleware, responseInterceptor, fixRequestBody, errorResponsePlugin } = require('http-proxy-middleware');
+const { createProxyMiddleware, responseInterceptor, fixRequestBody } = require('http-proxy-middleware');
 const env = require('../../config/env');
 const logger = require('../../config/logger');
-const { buildSuccessResponse, buildErrorResponse } = require('../../common/http/api-response');
+const { gatewayResponse } = require('../response');
+const { buildErrorResponse } = require('../../common/http/api-response');
 const { setCachedResponse, invalidateCache } = require('../cache');
 const { event, markStage, proxyResponse } = require('../../modules/telemetry/request');
 const { stampLabResponse, isLabEcho } = require('../../modules/traffic-lab/observations');
@@ -19,16 +20,24 @@ function createGatewayProxy(service) {
   const proxy = createProxyMiddleware({
     target: service.target,
     changeOrigin: true,
-    ws: true,
+    // Socket.IO has a dedicated authenticated relay. Never register a global upgrade handler here.
+    ws: false,
     xfwd: true,
     proxyTimeout: 30_000,
     selfHandleResponse: true,
-    // Keep the default proxy error response after observing the failure.
-    plugins: [errorResponsePlugin],
     on: {
-      error(error, req) {
+      error(error, req, res) {
         req[attempt]?.complete(false);
         event(req, 'proxy.failed', 'proxy');
+        logProxyFailure({ message: 'Gateway proxy transport failed', error, service, req });
+        if (res.destroyed || res.writableEnded) return;
+        if (res.headersSent) return res.destroy();
+        const statusCode = ['ECONNRESET', 'ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code)
+          ? 504 : error.code?.startsWith('HPM_ERR_INVALID_MULTIPART_') ? 400 : 502;
+        res.status(statusCode).json(buildErrorResponse({
+          message: statusCode === 400 ? 'Invalid multipart request' : 'Upstream service unavailable',
+          statusCode, requestId: req.requestId, details: { service: service.name }
+        }));
       },
       proxyReq(proxyReq, req, res) {
         event(req, 'proxy.started', 'proxy', { destinationNode: service.name });
@@ -66,7 +75,26 @@ function createGatewayProxy(service) {
           res.setHeader('x-request-id', requestId);
           res.setHeader('x-gateway-service', service.name);
 
-          if (!env.gatewayResponseFormat || !contentType.includes('application/json')) {
+          if (upstreamStatusCode >= 200 && upstreamStatusCode < 300 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+            try {
+              await invalidateCache({
+                serviceName: service.name,
+                userId: req.gatewayAuth?.subject || req.auth?.userId || req.ip || 'anonymous',
+                basePath: req.baseUrl || service.prefix,
+                method: 'GET'
+              });
+            } catch (invalidateError) {
+              logProxyFailure({
+                message: 'Gateway proxy cache invalidation failed; continuing with response transform',
+                error: invalidateError,
+                service,
+                req,
+                upstreamStatusCode,
+              });
+            }
+          }
+
+          if (!contentType.toLowerCase().includes('application/json')) {
             return responseBuffer;
           }
 
@@ -87,7 +115,7 @@ function createGatewayProxy(service) {
 
           const cacheControl = String(proxyRes.headers['cache-control'] || '');
           const vary = String(proxyRes.headers.vary || '').toLowerCase().split(',').map((value) => value.trim());
-          if (req.cacheContext && upstreamStatusCode >= 200 && upstreamStatusCode < 300 && !proxyRes.headers['set-cookie'] &&
+          if (req.cacheContext && upstreamStatusCode === 200 && !proxyRes.headers['set-cookie'] &&
               !/\b(?:private|no-cache|no-store)\b/i.test(cacheControl) && vary.every((value) => !value || value === 'accept-encoding')) {
             try {
               await setCachedResponse(req.cacheContext, {
@@ -108,37 +136,9 @@ function createGatewayProxy(service) {
             }
           }
 
-          if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-            try {
-              await invalidateCache({
-                serviceName: service.name,
-                userId: req.gatewayAuth?.subject || req.auth?.userId || req.ip || 'anonymous',
-                basePath: req.baseUrl || service.prefix,
-                method: 'GET'
-              });
-            } catch (invalidateError) {
-              logProxyFailure({
-                message: 'Gateway proxy cache invalidation failed; continuing with response transform',
-                error: invalidateError,
-                service,
-                req,
-                upstreamStatusCode,
-              });
-            }
-          }
-
           try {
-            return JSON.stringify(buildSuccessResponse({
-              data: payload,
-              message: `${service.name} service response`,
-              statusCode: upstreamStatusCode,
-              requestId,
-              meta: {
-                service: service.name,
-                upstreamStatusCode,
-                ...(env.nodeEnv !== 'production' && { target: service.target })
-              }
-            }));
+            if (!env.gatewayResponseFormat) return responseBuffer;
+            return JSON.stringify(gatewayResponse(service, payload, upstreamStatusCode, requestId));
           } catch (transformError) {
             logProxyFailure({
               message: 'Gateway proxy response transform failed; returning upstream body',
@@ -160,32 +160,6 @@ function createGatewayProxy(service) {
           return responseBuffer;
         }
       })
-    },
-    onError(error, req, res) {
-
-      logProxyFailure({
-        message: 'Gateway proxy transport failed',
-        error,
-        service,
-        req,
-        upstreamStatusCode: null,
-      });
-
-      if (res.headersSent) {
-        return;
-      }
-
-      const statusCode = error.code === 'ECONNREFUSED' ? 502 : 500;
-
-      res.status(statusCode).json(buildErrorResponse({
-        message: 'Upstream service unavailable',
-        statusCode,
-        requestId: req.requestId || req.id,
-        details: {
-          service: service.name,
-          ...(env.nodeEnv !== 'production' && { target: service.target })
-        }
-      }));
     }
   });
 

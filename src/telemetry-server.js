@@ -63,7 +63,11 @@ void connectMongo().catch(() => {
   logger.error('Telemetry authorization database is unavailable');
   void shutdown(1);
 });
-server.listen(port, () => logger.info({ port, env: env.nodeEnv }, 'Telemetry relay listening'));
+server.on('error', (error) => {
+  logger.error('Telemetry listener failed', { code: error.code });
+  void shutdown(1);
+});
+server.listen(port, () => logger.info('Telemetry relay listening', { port, env: env.nodeEnv }));
 
 async function shutdown(code = 0) {
   if (closing) return;

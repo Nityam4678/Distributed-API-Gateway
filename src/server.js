@@ -8,12 +8,16 @@ const { startPublisher, stopPublisher } = require('./modules/telemetry/publisher
 const { startFaultReaders } = require('./modules/chaos/dependencies');
 
 let server;
+let closing = false;
 let stopFaultReaders;
 
 requireSigningSecret();
 
-async function shutdown(signal) {
-  logger.info({ signal }, 'Shutdown signal received');
+async function shutdown(signal, code = 0) {
+  if (closing) return;
+  closing = true;
+  logger.info('Shutdown signal received', { signal });
+  const deadline = setTimeout(() => process.exit(1), 10_000).unref();
 
   if (server) {
     const deadline = setTimeout(() => server.closeAllConnections(), 8000).unref();
@@ -28,7 +32,8 @@ async function shutdown(signal) {
   ]);
   stopFaultReaders?.();
 
-  process.exit(0);
+  clearTimeout(deadline);
+  process.exit(code);
 }
 
 async function start() {
@@ -41,13 +46,17 @@ async function start() {
 
     server = app.listen(env.port, () => {
       startPublisher();
-      logger.info({ port: env.port, env: env.nodeEnv }, 'Server started');
+      logger.info('Server started', { port: env.port, env: env.nodeEnv });
+    });
+    server.on('error', (error) => {
+      logger.error('Gateway listener failed', { code: error.code });
+      void shutdown('listenerError', 1);
     });
     server.headersTimeout = 10_000;
     server.requestTimeout = 30_000;
   } catch (error) {
-    logger.fatal({ err: error }, 'Failed to start server');
-    process.exit(1);
+    logger.error('Failed to start server', { code: error.code, name: error.name });
+    await shutdown('startupFailure', 1);
   }
 }
 
@@ -60,12 +69,13 @@ process.on('SIGINT', () => {
 });
 
 process.on('unhandledRejection', (error) => {
-  logger.error({ err: error }, 'Unhandled promise rejection');
+  logger.error('Unhandled promise rejection', { err: error });
+  void shutdown('unhandledRejection', 1);
 });
 
 process.on('uncaughtException', (error) => {
-  logger.fatal({ err: error }, 'Uncaught exception');
-  void shutdown('uncaughtException');
+  logger.error('Uncaught exception', { err: error });
+  void shutdown('uncaughtException', 1);
 });
 
 void start();

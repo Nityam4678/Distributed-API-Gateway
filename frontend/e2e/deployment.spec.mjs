@@ -11,6 +11,7 @@ test('public Nexus entry, SPA deep links, and gateway compatibility share one ed
   expect(legacyCatalog.ok()).toBe(true)
   expect((await request.get('/api/v1/catalog')).ok()).toBe(true)
   expect((await request.get('/metrics')).status()).toBe(403)
+  expect((await request.get('/api/v1/MeTrIcS/')).status()).toBe(403)
   expect((await request.get('/api/v1/observability/health')).status()).toBe(401)
   expect((await request.get('/logs', { headers: { Accept: 'application/json' } })).status()).toBe(401)
   expect((await request.get('/logs', { headers: { Accept: 'text/html' } })).ok()).toBe(true)

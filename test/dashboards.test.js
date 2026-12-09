@@ -71,6 +71,17 @@ test('dashboard APIs enforce monitoring access, validate filters, redact records
     '/logs?requestId=secret:private', '/database/compare?collection=secrets', '/requests/nope/trace']) {
     assert.equal((await read(route)).status, 400);
   }
+  const originalDb = mongoose.connection.db;
+  let inspections = 0;
+  try {
+    mongoose.connection.db = { admin: () => ({ async command() { inspections++; return {}; } }) };
+    for (const path of ['/database', '/database', '/cache/ttl', '/cache/ttl']) {
+      assert.equal((await read(path)).status, 200);
+    }
+    assert.equal(inspections, 1, 'the dashboard must reuse its snapshot across HTTP requests');
+  } finally {
+    mongoose.connection.db = originalDb;
+  }
   const response = await read('/requests?page=2&limit=10&sort=duration&order=asc&service=catalog&status=2xx&q=' + encodeURIComponent('a.*(b)'));
   const { data } = await response.json();
   assert.equal(response.status, 200);

@@ -9,27 +9,20 @@ class SlidingWindowRateLimitStrategy {
       local windowMs = tonumber(ARGV[2])
       local now = tonumber(ARGV[3])
       local member = ARGV[4]
-      local windowSeconds = math.ceil(windowMs / 1000)
       local cutoff = now - windowMs
 
       redis.call('ZREMRANGEBYSCORE', key, 0, cutoff)
       redis.call('ZADD', key, now, member)
-      redis.call('EXPIRE', key, windowSeconds)
+      redis.call('PEXPIRE', key, windowMs)
 
       local count = redis.call('ZCARD', key)
-      local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
-      local retryAfter = 0
-
-      if count > 0 and oldest[2] then
-        local oldestScore = tonumber(oldest[2])
-        local resetInMs = (oldestScore + windowMs) - now
-        if resetInMs < 0 then
-          resetInMs = 0
-        end
-        retryAfter = math.ceil(resetInMs / 1000)
+      -- All attempts count, including rejected ones. Only the newest limit
+      -- entries can influence the next decision or its earliest retry time.
+      if count > limit then
+        redis.call('ZREMRANGEBYRANK', key, 0, count - limit - 1)
       end
-
-      return {count, retryAfter, limit}
+      local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+      return {count, math.max(0, tonumber(oldest[2]) + windowMs - now)}
     `;
   }
 
@@ -42,15 +35,15 @@ class SlidingWindowRateLimitStrategy {
     });
 
     const count = Number(result[0]);
-    const retryAfter = Math.max(0, Number(result[1]));
+    const resetAfterMs = Math.max(0, Number(result[1]));
     const allowed = count <= limit;
 
     return {
       allowed,
       limit,
       remaining: Math.max(0, limit - count),
-      retryAfter,
-      resetAfterMs: retryAfter * 1000,
+      retryAfter: Math.ceil(resetAfterMs / 1000),
+      resetAfterMs,
       algorithm: 'sliding-window'
     };
   }

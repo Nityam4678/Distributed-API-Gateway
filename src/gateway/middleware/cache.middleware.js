@@ -2,13 +2,15 @@ const env = require('../../config/env');
 const { createHash } = require('node:crypto');
 const logger = require('../../config/logger');
 const { getCachedResponse } = require('../cache');
+const { gatewayResponse } = require('../response');
 const { recordCacheEvent, recordRedisError } = require('../../modules/monitoring');
 const { event, markStage, redisResult } = require('../../modules/telemetry/request');
 const { stampLabResponse } = require('../../modules/traffic-lab/observations');
 
 function createCacheMiddleware(service) {
   return async function cacheMiddleware(req, res, next) { 
-    if (!env.cacheEnabled || req.method !== 'GET' || req.get('cookie') || (req.get('authorization') && !req.gatewayAuth)) {
+    if (!env.cacheEnabled || req.method !== 'GET' || req.get('cookie') || req.get('range') ||
+        /\b(?:no-cache|no-store)\b/i.test(req.get('cache-control') || '') || (req.get('authorization') && !req.gatewayAuth)) {
       req.observedCacheStatus = 'bypass';
       return next();
     }
@@ -49,7 +51,9 @@ function createCacheMiddleware(service) {
           }
         });
 
-        return res.status(cached.payload.statusCode).json(cached.payload.body);
+        res.setHeader('x-gateway-service', service.name);
+        const { statusCode, body } = cached.payload;
+        return res.status(statusCode).json(gatewayResponse(service, body, statusCode, req.requestId));
       }
 
       req.observedCacheStatus = cached.available === false ? 'error' : 'miss';
@@ -71,7 +75,7 @@ function createCacheMiddleware(service) {
       recordRedisError('cache_lookup');
       recordCacheEvent({ result: 'error', service: service.name });
       event(req, 'cache.error', 'cache');
-      logger.error({ err: error, service: service.name, requestId: req.requestId }, 'Cache middleware failed');
+      logger.error('Cache middleware failed', { code: error.code, service: service.name, requestId: req.requestId });
       return next();
     }
   };

@@ -157,7 +157,7 @@ node performance/in-process-telemetry.js
 
 Set `NEXUS_TEST_REDIS_URL` to enable the real Redis transport test. CI runs that test, Socket.IO integration, the Compose deployment, Playwright and the networked k6 regression. `npm audit` in both package directories checks locked dependencies.
 
-To run the browser suite locally, install the test runner with `npm --prefix frontend install --no-save --package-lock=false @playwright/test@1.58.2`, then run `npx playwright install chromium` from `frontend/`. Start the Compose stack and set `NEXUS_E2E_TOKEN` to a freshly issued operator token before running `npm --prefix frontend run test:e2e` from the repository root.
+To run the browser suite locally, run `npm ci` and `npx playwright install chromium` from `frontend/`. Start the Compose stack and set `NEXUS_E2E_TOKEN` to a freshly issued operator token before running `npm --prefix frontend run test:e2e` from the repository root.
 
 ## Security and limitations
 

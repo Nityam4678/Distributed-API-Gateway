@@ -44,8 +44,10 @@ function registerDashboardRoutes(router) {
     if (!mongoId.test(req.params.id)) throw new AppError('Invalid record ID', 400);
     return trace(req.params.id);
   }));
-  router.get('/cache/ttl', read(redisTtl));
-  router.get('/database', read(database));
+  // These snapshots are shared. Never use the Express request (including its
+  // credentials and socket) as a cache key.
+  router.get('/cache/ttl', read(() => redisTtl()));
+  router.get('/database', read(() => database()));
   router.get('/database/compare', read((req) => compare(req.query.collection || 'logs'), {
     collection: (value) => value === 'logs' || value === 'users'
   }));

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import {
   Bell,
@@ -51,6 +52,7 @@ export default function WorkspaceLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const state = useWorkspace()
+  const queries = useQueryClient()
   const generation = useMonitoringSession((session) => session.generation)
   const [assistant, setAssistant] = useState({ open: false, visited: false })
   const assistantTrigger = useRef<HTMLButtonElement>(null)
@@ -251,6 +253,8 @@ export default function WorkspaceLayout() {
               <button
                 className="btn btn-secondary"
                 onClick={() => {
+                  useMonitoringSession.getState().end()
+                  queries.clear()
                   state.setName("")
                   close()
                   navigate("/")

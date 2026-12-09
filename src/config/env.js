@@ -2,21 +2,22 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
 function parsePort(value) {
-  const port = Number.parseInt(value || '3000', 10);
+  const port = parsePositiveInt(value, '3000', 'PORT');
 
-  if (Number.isNaN(port) || port <= 0) {
-    throw new Error('PORT must be a positive integer');
+  if (port > 65535) {
+    throw new Error('PORT must be between 1 and 65535');
   }
 
   return port;
 }
 
 
-function parsePositiveInt(value, fallback) {
-  const parsed = Number.parseInt(value ?? fallback, 10);
+function parsePositiveInt(value, fallback, name = 'Rate limit configuration') {
+  const input = value ?? fallback;
+  const parsed = Number(input);
 
-  if (Number.isNaN(parsed) || parsed <= 0) {
-    throw new Error('Rate limit configuration values must be positive integers');
+  if (!/^\d+$/.test(input) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer`);
   }
 
   return parsed;
@@ -54,7 +55,7 @@ const env = {
   rateLimitWindowMs: parsePositiveInt(process.env.RATE_LIMIT_WINDOW_MS, '60000'),
   rateLimitLimit: parsePositiveInt(process.env.RATE_LIMIT_LIMIT || process.env.RATE_LIMIT_MAX_REQUESTS, '100'),
   cacheEnabled: process.env.CACHE_ENABLED !== 'false',
-  cacheTtlSeconds: parsePositiveInt(process.env.CACHE_TTL_SECONDS, '60'),
+  cacheTtlSeconds: parsePositiveInt(process.env.CACHE_TTL_SECONDS, '60', 'CACHE_TTL_SECONDS'),
   cacheInvalidationEnabled: process.env.CACHE_INVALIDATION_ENABLED !== 'false',
   instanceName: process.env.INSTANCE_NAME || 'api-server',
   jwtSecret: process.env.JWT_SECRET || '',

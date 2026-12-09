@@ -4,20 +4,20 @@ const { buildErrorResponse } = require('../http/api-response');
 const { markError } = require('../../modules/telemetry/request');
 
 function errorHandler(error, req, res, next) {
-  void next;
+  if (res.headersSent) return next(error);
 
   const statusCode = error.statusCode || error.status || 500;
   const isClientError = statusCode < 500;
   markError(req, statusCode);
 
   if (statusCode >= 500) {
-    logger.error({ err: error, requestId: req.requestId }, 'Unhandled application error');
+    logger.error('Unhandled application error', { err: error, requestId: req.requestId, statusCode });
   } else {
-    logger.warn({ err: error, requestId: req.requestId }, 'Request failed');
+    logger.warn('Request failed', { requestId: req.requestId, statusCode });
   }
 
   res.status(statusCode).json(buildErrorResponse({
-    message: isClientError ? error.message : 'Internal Server Error',
+    message: error.type === 'entity.parse.failed' ? 'Invalid JSON body' : isClientError ? error.message : 'Internal Server Error',
     statusCode,
     requestId: req.requestId,
     ...(env.nodeEnv !== 'production' && {

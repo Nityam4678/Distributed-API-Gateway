@@ -44,8 +44,20 @@ async function startFaultReaders() {
   return () => { stop(); readers.forEach((reader) => reader.stop()); };
 }
 
-function mongoUri() { return scoped && mongo ? 'mongodb://127.0.0.1:27018/distributed_api_gateway?directConnection=true' : env.mongoUri; }
-function redisUrl() { return scoped ? 'redis://127.0.0.1:16379' : env.redisUrl; }
+function relayUrl(uri, port) {
+  const target = new URL(uri);
+  target.hostname = '127.0.0.1';
+  target.port = String(port);
+  return target;
+}
+
+function mongoUri() {
+  if (!scoped || !mongo) return env.mongoUri;
+  const target = relayUrl(env.mongoUri, 27018);
+  target.searchParams.set('directConnection', 'true');
+  return target.href;
+}
+function redisUrl() { return scoped ? relayUrl(env.redisUrl, 16379).href : env.redisUrl; }
 function disconnected(target) { return scoped && Boolean(active(target === 'redis' ? 'redis-disconnect' : 'mongo-disconnect', target)); }
 
 module.exports = { startFaultReaders, makeRelay, scoped, mongoUri, redisUrl, disconnected };

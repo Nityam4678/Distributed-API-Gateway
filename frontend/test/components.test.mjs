@@ -9,10 +9,11 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false },
   optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' })
 after(() => vite.close())
 
-test('the closed assistant stays collapsed and the opened assistant requires monitoring credentials', async () => {
+test('the closed assistant stays collapsed and the opened assistant requires monitoring credentials', async (t) => {
   const { default: AssistantPanel } = await vite.ssrLoadModule('/src/components/assistant.tsx')
   const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+  t.after(() => client.clear())
   function render(open) {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client },
       createElement(MemoryRouter, null, createElement(AssistantPanel, { open, close() {} }))))

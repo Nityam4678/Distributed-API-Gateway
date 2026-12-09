@@ -19,9 +19,9 @@ function createRateLimiter({ serviceName }) {
 
       res.setHeader('X-RateLimit-Limit', String(result.limit));
       res.setHeader('X-RateLimit-Remaining', String(result.remaining));
-      res.setHeader('Retry-After', String(result.retryAfter));
 
       if (!result.allowed) {
+        res.setHeader('Retry-After', String(result.retryAfter));
         event(req, 'rate_limit.blocked', 'rate_limit', { statusCode: 429 });
         recordBlockedRequest({
           reason: 'rate_limit',
