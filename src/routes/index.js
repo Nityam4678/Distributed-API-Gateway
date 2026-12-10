@@ -6,7 +6,7 @@ const logRoutes = require('../modules/logging/routes/log.routes');
 const { mongoOptimizationRoutes } = require('../modules/optimization');
 const { metricsRoutes } = require('../modules/monitoring');
 
- 
+
 function registerRoutes(app) {
   app.use('/health', healthRoutes);
   app.use(`${env.apiPrefix}/health`, healthRoutes);
